@@ -1,7 +1,15 @@
 // Bolex AI Extension Client v2.0 - Complete Multi-Feature Engine
-const DEFAULT_FALLBACK_HOST = 'https://ais-pre-cge2tjdimpisaqembh3jzh-693311015224.us-west2.run.app';
+const DEFAULT_FALLBACK_HOST = 'https://ais-dev-cge2tjdimpisaqembh3jzh-693311015224.us-west2.run.app';
+
+const KNOWN_HOST_CANDIDATES = [
+  'https://ais-dev-cge2tjdimpisaqembh3jzh-693311015224.us-west2.run.app',
+  'https://ais-pre-cge2tjdimpisaqembh3jzh-693311015224.us-west2.run.app',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000'
+];
 
 let currentHost = DEFAULT_FALLBACK_HOST;
+let directGeminiApiKey = '';
 let messages = [];
 let isGenerating = false;
 let activeAbortController = null;
@@ -38,8 +46,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   const closeSettingsBtn = document.getElementById('closeSettingsBtn');
   const backendHostInput = document.getElementById('backendHostInput');
   const saveHostBtn = document.getElementById('saveHostBtn');
+  const autoDetectHostBtn = document.getElementById('autoDetectHostBtn');
   const testConnectionBtn = document.getElementById('testConnectionBtn');
   const connectionFeedback = document.getElementById('connectionFeedback');
+  const geminiApiKeyInput = document.getElementById('geminiApiKeyInput');
+  const saveApiKeyBtn = document.getElementById('saveApiKeyBtn');
+  const clearApiKeyBtn = document.getElementById('clearApiKeyBtn');
+  const apiKeyFeedback = document.getElementById('apiKeyFeedback');
   const modelVersionSelect = document.getElementById('modelVersionSelect');
   const personaSelect = document.getElementById('personaSelect');
   const personaTag = document.getElementById('personaTag');
@@ -148,6 +161,43 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  // Auto-Detect Host
+  if (autoDetectHostBtn) {
+    autoDetectHostBtn.addEventListener('click', async () => {
+      autoDetectHostBtn.disabled = true;
+      await autoDetectHost(connectionFeedback);
+      autoDetectHostBtn.disabled = false;
+    });
+  }
+
+  // Save Direct Gemini API Key
+  if (saveApiKeyBtn && geminiApiKeyInput) {
+    saveApiKeyBtn.addEventListener('click', () => {
+      const key = geminiApiKeyInput.value.trim();
+      directGeminiApiKey = key;
+      saveSettings();
+      if (key) {
+        apiKeyFeedback.textContent = '✓ Direct Gemini API Key saved!';
+        apiKeyFeedback.style.color = '#10b981';
+        checkServerHealth();
+      } else {
+        apiKeyFeedback.textContent = 'Cleared API key.';
+        apiKeyFeedback.style.color = '#9ca3af';
+      }
+    });
+  }
+
+  if (clearApiKeyBtn && geminiApiKeyInput) {
+    clearApiKeyBtn.addEventListener('click', () => {
+      geminiApiKeyInput.value = '';
+      directGeminiApiKey = '';
+      saveSettings();
+      apiKeyFeedback.textContent = 'API key cleared.';
+      apiKeyFeedback.style.color = '#9ca3af';
+      checkServerHealth();
+    });
+  }
+
   // Test Connection
   if (testConnectionBtn && backendHostInput) {
     testConnectionBtn.addEventListener('click', async () => {
@@ -156,9 +206,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       connectionFeedback.textContent = 'Connecting to ' + host + '...';
       connectionFeedback.style.color = '#f59e0b';
       try {
-        const res = await fetch(`${host}/api/health`, { method: 'GET' });
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 4000);
+        const res = await fetch(`${host}/api/health`, {
+          method: 'GET',
+          credentials: 'include',
+          mode: 'cors',
+          signal: controller.signal
+        });
+        clearTimeout(timeout);
         if (res.ok) {
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           connectionFeedback.textContent = `Connected! ${data.message || 'Server OK'}`;
           connectionFeedback.style.color = '#10b981';
           updateServerStatusBadge(true);
@@ -471,26 +529,89 @@ document.addEventListener('DOMContentLoaded', async () => {
     activeAbortController = new AbortController();
 
     try {
-      const endpoint = `${currentHost}/api/chat`;
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: activeAbortController.signal,
-        body: JSON.stringify({
-          messages: messages.map(m => ({
-            role: m.role,
-            content: m.content,
-            image: m.image
-          })),
-          systemInstruction: systemInstruction,
-          enableSearch: enableSearch,
-          temperature: currentTemperature,
-          modelVersion: currentModelVersion,
-        }),
-      });
+      // 1. Direct Gemini API streaming if API Key is configured and (direct mode or server unreachable)
+      if (directGeminiApiKey && (!currentHost || serverStatus?.classList.contains('error'))) {
+        try {
+          const accumulated = await streamDirectGemini(userText, imageAttachment, contentDiv, assistantEl, systemInstruction);
+          if (accumulated) {
+            messages.push({ role: 'assistant', content: accumulated });
+            saveState();
+            renderAssistantMarkdown(contentDiv, accumulated);
+            renderMessageActions(assistantEl, accumulated);
+            return;
+          }
+        } catch (directErr) {
+          console.warn('Direct Gemini error:', directErr);
+          // Fall through to server attempt if direct fails
+        }
+      }
+
+      // 2. Connect via Bolex Server Backend
+      let res = null;
+      let endpoint = `${currentHost}/api/chat`;
+
+      try {
+        res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          mode: 'cors',
+          signal: activeAbortController.signal,
+          body: JSON.stringify({
+            messages: messages.map(m => ({
+              role: m.role,
+              content: m.content,
+              image: m.image
+            })),
+            systemInstruction: systemInstruction,
+            enableSearch: enableSearch,
+            temperature: currentTemperature,
+            modelVersion: currentModelVersion,
+          }),
+        });
+      } catch (fetchErr) {
+        if (fetchErr.name === 'AbortError') throw fetchErr;
+
+        // Attempt silent auto-detection of server
+        const recovered = await autoDetectHost();
+        if (recovered) {
+          endpoint = `${currentHost}/api/chat`;
+          res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            mode: 'cors',
+            signal: activeAbortController.signal,
+            body: JSON.stringify({
+              messages: messages.map(m => ({
+                role: m.role,
+                content: m.content,
+                image: m.image
+              })),
+              systemInstruction: systemInstruction,
+              enableSearch: enableSearch,
+              temperature: currentTemperature,
+              modelVersion: currentModelVersion,
+            }),
+          });
+        } else if (directGeminiApiKey) {
+          // Fallback to direct Gemini API key
+          const accumulated = await streamDirectGemini(userText, imageAttachment, contentDiv, assistantEl, systemInstruction);
+          if (accumulated) {
+            messages.push({ role: 'assistant', content: accumulated });
+            saveState();
+            renderAssistantMarkdown(contentDiv, accumulated);
+            renderMessageActions(assistantEl, accumulated);
+            return;
+          }
+        } else {
+          throw fetchErr;
+        }
+      }
 
       if (!res.ok) {
-        throw new Error(`Server returned HTTP ${res.status}`);
+        const errorJson = await res.json().catch(() => ({}));
+        throw new Error(errorJson.error || `Server returned HTTP ${res.status}`);
       }
 
       const reader = res.body.getReader();
@@ -519,11 +640,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                 renderAssistantMarkdown(contentDiv, accumulated);
                 messagesContainer.scrollTop = messagesContainer.scrollHeight;
               }
+              if (parsed.error) {
+                throw new Error(parsed.error);
+              }
               if (parsed.grounding) {
                 groundingMetadata = parsed.grounding;
               }
             } catch (e) {
-              // Ignore non-json chunks
+              if (e.message && !e.message.includes('Unexpected') && !e.message.includes('JSON')) {
+                throw e;
+              }
             }
           }
         }
@@ -541,6 +667,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // Render Message Actions (Copy & Read Aloud)
         renderMessageActions(assistantEl, accumulated);
+        updateServerStatusBadge(true);
       } else {
         contentDiv.textContent = "No response generated. Please check backend API key status.";
       }
@@ -549,8 +676,36 @@ document.addEventListener('DOMContentLoaded', async () => {
         contentDiv.innerHTML += '<p style="color: #9ca3af; font-size: 11px; margin-top: 6px;">[Generation stopped by user]</p>';
       } else {
         console.error('Bolex generation error:', err);
-        contentDiv.innerHTML = `<div style="color: #f87171; font-size: 12px;"><strong>Connection Error:</strong> ${escapeHtml(err.message || 'Failed to reach Bolex API')}.<br><span style="color: #9ca3af; font-size: 11px;">Verify that the server host is active in Settings.</span></div>`;
+        contentDiv.innerHTML = `
+          <div style="color: #f87171; font-size: 12px; line-height: 1.5;">
+            <strong>Connection Error:</strong> ${escapeHtml(err.message || 'Failed to reach Bolex API')}.<br>
+            <div style="margin-top: 6px; display: flex; gap: 8px;">
+              <button id="retryAutoDetectBtn" style="background: #272732; border: 1px solid #3f3f4e; color: #f59e0b; padding: 3px 8px; border-radius: 6px; font-size: 11px; cursor: pointer;">⚡ Auto-Fix Server</button>
+              <button id="openSettingsFixBtn" style="background: #272732; border: 1px solid #3f3f4e; color: #d1d5db; padding: 3px 8px; border-radius: 6px; font-size: 11px; cursor: pointer;">⚙️ Settings</button>
+            </div>
+          </div>`;
         updateServerStatusBadge(false);
+
+        // Wire up quick fix buttons in error block
+        const retryBtn = contentDiv.querySelector('#retryAutoDetectBtn');
+        if (retryBtn) {
+          retryBtn.addEventListener('click', async () => {
+            retryBtn.textContent = 'Scanning...';
+            const ok = await autoDetectHost();
+            if (ok) {
+              contentDiv.innerHTML = '<span style="color: #10b981; font-size: 11px;">✓ Server connected! Retrying your message...</span>';
+              setTimeout(() => sendMessage(userText, imageAttachment), 800);
+            } else {
+              retryBtn.textContent = 'Scan failed (Click Settings)';
+            }
+          });
+        }
+        const openSetBtn = contentDiv.querySelector('#openSettingsFixBtn');
+        if (openSetBtn && settingsPanel) {
+          openSetBtn.addEventListener('click', () => {
+            settingsPanel.classList.remove('hidden');
+          });
+        }
       }
     } finally {
       isGenerating = false;
@@ -558,6 +713,90 @@ document.addEventListener('DOMContentLoaded', async () => {
       updateSendButtonState(false);
       messagesContainer.scrollTop = messagesContainer.scrollHeight;
     }
+  }
+
+  // Standalone Direct Gemini API streaming fallback
+  async function streamDirectGemini(userText, imageAttachment, contentDiv, assistantEl, systemInstruction) {
+    const directModel = 'gemini-3-flash-preview';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${directModel}:streamGenerateContent?alt=sse&key=${encodeURIComponent(directGeminiApiKey)}`;
+
+    const contents = [];
+    for (const m of messages.slice(-8)) {
+      const parts = [];
+      if (m.image && m.image.data) {
+        parts.push({
+          inlineData: {
+            mimeType: m.image.mimeType || 'image/png',
+            data: m.image.data
+          }
+        });
+      }
+      if (m.content) {
+        parts.push({ text: m.content });
+      }
+      if (parts.length > 0) {
+        contents.push({
+          role: m.role === 'user' ? 'user' : 'model',
+          parts
+        });
+      }
+    }
+
+    const payload = {
+      contents,
+      systemInstruction: {
+        parts: [{ text: systemInstruction }]
+      },
+      generationConfig: {
+        temperature: currentTemperature
+      }
+    };
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: activeAbortController?.signal
+    });
+
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      throw new Error(errJson.error?.message || `Gemini API returned HTTP ${res.status}`);
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let accumulated = '';
+    let streamBuffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      streamBuffer += decoder.decode(value, { stream: true });
+      const lines = streamBuffer.split('\n');
+      streamBuffer = lines.pop() || '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('data: ')) {
+          const dataStr = trimmed.slice(6).trim();
+          if (!dataStr) continue;
+          try {
+            const parsed = JSON.parse(dataStr);
+            const chunkText = parsed.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (chunkText) {
+              accumulated += chunkText;
+              renderAssistantMarkdown(contentDiv, accumulated);
+              messagesContainer.scrollTop = messagesContainer.scrollHeight;
+            }
+          } catch (e) {}
+        }
+      }
+    }
+
+    updateServerStatusBadge('direct');
+    return accumulated;
   }
 
   function updateSendButtonState(generating) {
@@ -767,8 +1006,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function initHostAndSettings() {
     return new Promise((resolve) => {
       if (window.chrome && chrome.storage && chrome.storage.local) {
-        chrome.storage.local.get(['bolex_host', 'bolex_search', 'bolex_persona', 'bolex_temp', 'bolex_model_version'], (res) => {
+        chrome.storage.local.get(['bolex_host', 'bolex_api_key', 'bolex_search', 'bolex_persona', 'bolex_temp', 'bolex_model_version'], (res) => {
           if (res.bolex_host) currentHost = res.bolex_host;
+          if (res.bolex_api_key) directGeminiApiKey = res.bolex_api_key;
           if (res.bolex_search !== undefined) enableSearch = Boolean(res.bolex_search);
           if (res.bolex_persona) currentPersona = res.bolex_persona;
           if (res.bolex_temp) currentTemperature = Number(res.bolex_temp);
@@ -779,6 +1019,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       } else {
         const savedHost = localStorage.getItem('bolex_host');
         if (savedHost) currentHost = savedHost;
+        const savedKey = localStorage.getItem('bolex_api_key');
+        if (savedKey) directGeminiApiKey = savedKey;
         const savedSearch = localStorage.getItem('bolex_search');
         if (savedSearch !== null) enableSearch = savedSearch === 'true';
         const savedPersona = localStorage.getItem('bolex_persona');
@@ -795,6 +1037,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function applySettingsToUI() {
     if (backendHostInput) backendHostInput.value = currentHost;
+    if (geminiApiKeyInput) geminiApiKeyInput.value = directGeminiApiKey;
     if (openFullAppBtn) openFullAppBtn.href = currentHost;
     if (modelVersionSelect) modelVersionSelect.value = currentModelVersion;
     if (personaSelect) personaSelect.value = currentPersona;
@@ -806,6 +1049,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   function saveSettings() {
     const payload = {
       bolex_host: currentHost,
+      bolex_api_key: directGeminiApiKey,
       bolex_search: enableSearch,
       bolex_persona: currentPersona,
       bolex_temp: currentTemperature,
@@ -816,6 +1060,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       chrome.storage.local.set(payload);
     } else {
       localStorage.setItem('bolex_host', currentHost);
+      localStorage.setItem('bolex_api_key', directGeminiApiKey);
       localStorage.setItem('bolex_search', String(enableSearch));
       localStorage.setItem('bolex_persona', currentPersona);
       localStorage.setItem('bolex_temp', String(currentTemperature));
@@ -823,33 +1068,124 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  async function autoDetectHost(feedbackEl = null) {
+    if (feedbackEl) {
+      feedbackEl.textContent = 'Auto-detecting active Bolex server...';
+      feedbackEl.style.color = '#f59e0b';
+    }
+
+    const candidates = [
+      currentHost,
+      ...KNOWN_HOST_CANDIDATES
+    ].filter(Boolean);
+    const unique = Array.from(new Set(candidates));
+
+    for (const host of unique) {
+      try {
+        const cleanHost = host.replace(/\/+$/, '');
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 2500);
+        const res = await fetch(`${cleanHost}/api/health`, {
+          method: 'GET',
+          credentials: 'include',
+          mode: 'cors',
+          signal: controller.signal
+        });
+        clearTimeout(timeout);
+        if (res.ok) {
+          currentHost = cleanHost;
+          if (backendHostInput) backendHostInput.value = currentHost;
+          if (openFullAppBtn) openFullAppBtn.href = currentHost;
+          saveSettings();
+          updateServerStatusBadge(true);
+          if (feedbackEl) {
+            feedbackEl.textContent = `✓ Connected to ${cleanHost}!`;
+            feedbackEl.style.color = '#10b981';
+          }
+          return true;
+        }
+      } catch (err) {
+        // try next candidate
+      }
+    }
+
+    if (directGeminiApiKey) {
+      updateServerStatusBadge('direct');
+      if (feedbackEl) {
+        feedbackEl.textContent = 'Server unreachable, but Direct Gemini API Key is ready!';
+        feedbackEl.style.color = '#10b981';
+      }
+      return true;
+    }
+
+    updateServerStatusBadge(false);
+    if (feedbackEl) {
+      feedbackEl.textContent = 'Could not auto-connect. Check network or enter Gemini API key below.';
+      feedbackEl.style.color = '#ef4444';
+    }
+    return false;
+  }
+
   async function checkServerHealth() {
     updateServerStatusBadge(null); // Testing state
     try {
-      const res = await fetch(`${currentHost}/api/health`, { method: 'GET' });
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 2500);
+      const res = await fetch(`${currentHost}/api/health`, {
+        method: 'GET',
+        credentials: 'include',
+        mode: 'cors',
+        signal: controller.signal
+      });
+      clearTimeout(timeout);
       if (res.ok) {
         updateServerStatusBadge(true);
+        return;
+      }
+    } catch {
+      // Current host failed
+    }
+
+    // Try auto-detecting known hosts
+    const recovered = await autoDetectHost();
+    if (!recovered) {
+      if (directGeminiApiKey) {
+        updateServerStatusBadge('direct');
       } else {
         updateServerStatusBadge(false);
       }
-    } catch {
-      updateServerStatusBadge(false);
     }
   }
 
-  function updateServerStatusBadge(isOnline) {
+  function updateServerStatusBadge(status) {
     if (!serverStatus) return;
     serverStatus.className = 'status-badge';
-    if (isOnline === true) {
+    if (status === true) {
       serverStatus.classList.add('connected');
       serverStatus.textContent = 'Connected';
-    } else if (isOnline === false) {
+      serverStatus.title = `Connected to ${currentHost}`;
+    } else if (status === 'direct') {
+      serverStatus.classList.add('connected');
+      serverStatus.textContent = 'Direct Gemini';
+      serverStatus.title = 'Running directly via Gemini API Key';
+    } else if (status === false) {
       serverStatus.classList.add('error');
-      serverStatus.textContent = 'Offline (Check Host)';
+      serverStatus.textContent = 'Offline (Auto-Fix)';
+      serverStatus.title = 'Click to auto-detect server or view settings';
     } else {
       serverStatus.classList.add('testing');
       serverStatus.textContent = 'Connecting...';
     }
+  }
+
+  if (serverStatus) {
+    serverStatus.style.cursor = 'pointer';
+    serverStatus.addEventListener('click', () => {
+      if (serverStatus.classList.contains('error')) {
+        autoDetectHost(connectionFeedback);
+        if (settingsPanel) settingsPanel.classList.remove('hidden');
+      }
+    });
   }
 
   // 6. Check Pending Context Menu Triggers

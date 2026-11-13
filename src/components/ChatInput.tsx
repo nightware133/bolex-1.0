@@ -18,7 +18,9 @@ import {
   ShieldCheck,
   Check,
   Clock,
-  AlertTriangle
+  AlertTriangle,
+  ArrowDownToLine,
+  Calculator
 } from 'lucide-react';
 import { ImageAttachment, ContextualAnchor } from '../types';
 import { AI_MODELS } from '../constants';
@@ -77,12 +79,15 @@ interface ChatInputProps {
   onToggleQuantumReasoning?: () => void;
   anchors?: ContextualAnchor[];
   onOpenAnchors?: () => void;
+  isAutoScrollLocked?: boolean;
+  onToggleAutoScroll?: () => void;
   disabled?: boolean;
   onOpenBolexPlus?: () => void;
   onOpenShortcuts?: () => void;
   sessionTokens?: number;
   selectedModelVersion?: string;
   onSelectModelVersion?: (modelId: string) => void;
+  onOpenVisualMath?: () => void;
 }
 
 export const MAX_IMAGES = 6;
@@ -97,6 +102,8 @@ export function ChatInput({
   onToggleCognitiveTrace,
   enableQuantumReasoning = false,
   onToggleQuantumReasoning,
+  isAutoScrollLocked = true,
+  onToggleAutoScroll,
   anchors = [],
   onOpenAnchors,
   disabled,
@@ -104,6 +111,7 @@ export function ChatInput({
   sessionTokens = 0,
   selectedModelVersion = 'bolex-4.0',
   onSelectModelVersion,
+  onOpenVisualMath,
 }: ChatInputProps) {
   const [inputText, setInputText] = useState('');
   const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
@@ -1248,6 +1256,35 @@ export function ChatInput({
                 </button>
               )}
 
+              {/* Auto-scroll Lock to Bottom Toggle Pill */}
+              {onToggleAutoScroll && (
+                <button
+                  id="input-autoscroll-lock-toggle"
+                  type="button"
+                  onClick={onToggleAutoScroll}
+                  className={`px-2.5 py-1 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 border cursor-pointer ${
+                    isAutoScrollLocked
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-xs'
+                      : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800 border-neutral-800'
+                  }`}
+                  title={
+                    isAutoScrollLocked
+                      ? 'Auto-scroll is LOCKED (Permanent): Keeps viewport pinned to bottom during long streaming responses. Click to unlock.'
+                      : 'Auto-scroll is UNLOCKED: Free scroll enabled without snapping to bottom. Click to lock.'
+                  }
+                  aria-pressed={isAutoScrollLocked}
+                  aria-label="Toggle auto-scroll lock"
+                >
+                  <ArrowDownToLine className={`w-3.5 h-3.5 ${isAutoScrollLocked ? 'text-amber-400' : 'text-neutral-400'}`} />
+                  <span className="text-[11px] font-semibold">
+                    {isAutoScrollLocked ? 'Scroll Lock' : 'Scroll Free'}
+                  </span>
+                  {isAutoScrollLocked && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                  )}
+                </button>
+              )}
+
               {/* Prompt Studio Pill */}
               <button
                 id="input-magic-prompt-btn"
@@ -1266,6 +1303,20 @@ export function ChatInput({
                 <Wand2 className={`w-3.5 h-3.5 ${isOptimizingPrompt ? 'animate-spin text-amber-400' : ''}`} />
                 <span className="hidden sm:inline text-[11px]">Enhance</span>
               </button>
+
+              {/* Visual Math Solver Pill */}
+              {onOpenVisualMath && (
+                <button
+                  id="input-visual-math-btn"
+                  type="button"
+                  onClick={onOpenVisualMath}
+                  className="px-2.5 py-1 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 border border-amber-500/30 text-amber-300 hover:text-white hover:bg-amber-500/20 cursor-pointer"
+                  title="Open Visual Math Solver (OCR & Picture Graph / Chart Analyzer)"
+                >
+                  <Calculator className="w-3.5 h-3.5 text-amber-400" />
+                  <span className="hidden md:inline text-[11px]">Visual Math</span>
+                </button>
+              )}
             </div>
 
             {/* Right Action Icons: Mic & Circular Send Button */}

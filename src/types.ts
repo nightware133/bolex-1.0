@@ -46,12 +46,35 @@ export interface KnowledgeSource {
   relevanceScore?: number;
 }
 
+export interface NLUEntity {
+  name: string;
+  category: 'technology' | 'language' | 'framework' | 'concept' | 'metric' | 'action' | 'resource' | 'general';
+  confidence: number;
+}
+
+export type NLUDetailedIntent = 
+  | 'math_reasoning'
+  | 'code_generation' 
+  | 'debugging' 
+  | 'architecture_design' 
+  | 'explanation' 
+  | 'factual_lookup' 
+  | 'summarization' 
+  | 'refactoring' 
+  | 'creative_writing' 
+  | 'system_command' 
+  | 'conversational';
+
 export interface NLUAnalysisResult {
   detectedIdioms: { phrase: string; meaning: string; category: string }[];
   normalizedQuery: string;
   intent: 'engineering' | 'factual' | 'conversational' | 'hybrid';
+  detailedIntent?: NLUDetailedIntent;
+  intentLabel?: string;
+  intentConfidence?: number;
   syntacticComplexity: 'simple' | 'compound' | 'complex';
   keyEntities: string[];
+  entities?: NLUEntity[];
 }
 
 export interface ChatMessage {
@@ -75,6 +98,9 @@ export interface ChatMessage {
   };
   knowledgeSources?: KnowledgeSource[];
   nluAnalysis?: NLUAnalysisResult;
+  weatherData?: import('./lib/externalApis').WeatherReport;
+  newsData?: import('./lib/externalApis').NewsResponse;
+  learnedMemoryAdded?: string;
 }
 
 export interface PersonaRole {
@@ -222,6 +248,55 @@ export interface FeedbackStats {
     5: number;
   };
   positivePercentage: number;
+}
+
+// Visual Math & Chart OCR Solver Types
+export type ChartType = 
+  | 'picture_graph' 
+  | 'bar_graph' 
+  | 'line_plot' 
+  | 'pie_chart' 
+  | 'table_data' 
+  | 'coordinate_geometry' 
+  | 'general_math';
+
+export interface ChartScaleKey {
+  symbolName: string;
+  unitValue: number;
+  itemUnit: string;
+  rawText?: string;
+}
+
+export interface ChartDataRow {
+  id: string;
+  label: string;
+  value: number;
+  symbolCount?: number;
+  fractionText?: string;
+  percentage?: number;
+  color?: string;
+}
+
+export interface MultipleChoiceOption {
+  letter: string;
+  isCorrect: boolean;
+  textDescription: string;
+  whyWrongOrRight: string;
+}
+
+export interface VisualMathSolution {
+  problemTitle: string;
+  chartType: ChartType;
+  questionText: string;
+  detectedKey?: ChartScaleKey;
+  extractedRows: ChartDataRow[];
+  arithmeticSteps: string[];
+  reconstructedGraphSummary: string;
+  choiceOptions?: MultipleChoiceOption[];
+  finalAnswer: string;
+  pedagogicalTip: string;
+  rawOcrText?: string;
+  timestamp: number;
 }
 
 

@@ -94,6 +94,21 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'bio', 'updatedAt', 'email', 'isBolexPlus', 'isBolexUltra', 'isBolexQuantum', 'planTier', 'trialTier', 'trialStartedAt', 'trialExpiresAt']);
 
       allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Subcollection for user AI preferences (units, response style, default city)
+      match /preferences/{prefId} {
+        allow read, write: if isOwner(userId) && isValidId(prefId);
+      }
+
+      // Subcollection for user learned memories & context
+      match /memories/{memoryId} {
+        allow read, write: if isOwner(userId) && isValidId(memoryId);
+      }
+
+      // Subcollection for user explicit response feedback
+      match /feedback/{feedbackId} {
+        allow read, write: if isOwner(userId) && isValidId(feedbackId);
+      }
     }
 
     // Match block for publicProfiles collection (Searchable real accounts in Bolex, strictly zero bots)

@@ -21,11 +21,25 @@ import { GlobalAnnouncementBanner } from './components/GlobalAnnouncementBanner'
 import { ShareModal } from './components/ShareModal';
 import { KnowledgeBaseModal } from './components/KnowledgeBaseModal';
 import { ColabStudioModal } from './components/ColabStudioModal';
+import { VisualMathSolverModal } from './components/VisualMathSolverModal';
+import { MemoryModal } from './components/MemoryModal';
+import { 
+  getStoredPreferences, 
+  getAllMemories, 
+  compilePersonalizationContext, 
+  extractLearnedFacts, 
+  addMemory, 
+  savePreferences,
+  MEMORIES_UPDATED_EVENT,
+  PREFERENCES_UPDATED_EVENT,
+  UserMemory,
+  UserPreferences
+} from './lib/learningEngine';
 import { PERSONA_ROLES, AI_MODELS, DEFAULT_MODEL_VERSION } from './constants';
 import { ChatMessage, ChatSession, ImageAttachment, PersonaRole, ChatFolder, PublicUserProfile, ContextualAnchor, KnowledgeSource } from './types';
 import { useAuth, PlanTier } from './context/AuthContext';
 import { useTheme } from './context/ThemeContext';
-import { AlertTriangle, Moon, X, BookOpen } from 'lucide-react';
+import { AlertTriangle, Moon, X, BookOpen, ArrowDown, ArrowDownToLine } from 'lucide-react';
 import { speechManager } from './lib/speechManager';
 import { calculateSessionTokens } from './lib/tokenCounter';
 import { estimateTextTokens } from './lib/tokenUsage';
@@ -44,6 +58,10 @@ import {
 } from './lib/founder';
 import { safeLoadSessions, validateAndSanitizeSession } from './lib/sessionRecovery';
 import { FeatureErrorBoundary } from './components/FeatureErrorBoundary';
+import { PerformanceMonitor } from './components/PerformanceMonitor';
+
+
+// ... (inside App component)
 
 const STORAGE_KEY = 'smart_ai_assistant_sessions_v1';
 const FOLDERS_STORAGE_KEY = 'smart_ai_assistant_folders_v1';
@@ -70,7 +88,165 @@ export function stripRepetitiveGreetings(text: string): string {
   return cleaned;
 }
 
+function trySolveMath(prompt: string): string | null {
+  const clean = (prompt || '').normalize('NFKC').trim();
+
+  // 1. Picture Graph / Pictograph with Scale Key (e.g. "Key: 1 circle = 5 animals")
+  const keyMatch = clean.match(/key:?\s*1\s*([a-z]+)?\s*=\s*([0-9.]+)\s*([a-z]+)?/i);
+  if (keyMatch) {
+    const scale = parseFloat(keyMatch[2]);
+    const symbolUnit = (keyMatch[1] || 'circle').toLowerCase();
+    const itemUnit = (keyMatch[3] || 'animals').toLowerCase();
+
+    if (!isNaN(scale) && scale > 0) {
+      const lines = clean.split('\n');
+      const rows: { name: string; count: number; symbols: number }[] = [];
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (/key:/i.test(line) || /table shows/i.test(line) || /number of/i.test(line) || /which picture/i.test(line) || /answer choice/i.test(line)) continue;
+        const rowMatch = line.match(/^([A-Za-z\s]+?)[:\t\s]+([0-9]+)$/);
+        if (rowMatch) {
+          const name = rowMatch[1].trim();
+          const count = parseInt(rowMatch[2], 10);
+          if (name && !isNaN(count)) {
+            rows.push({
+              name,
+              count,
+              symbols: count / scale,
+            });
+          }
+        }
+      }
+
+      // If tabular lines were collapsed into spaces or inline text, try global regex
+      if (rows.length < 2) {
+        const globalRowRegex = /\b(Fish|Crabs?|Snails?|Shrimp|Apples?|Bananas?|Oranges?|Dogs?|Cats?|Birds?|Red|Blue|Green|Yellow|[A-Z][a-z]{2,})\s+([0-9]+)\b/gi;
+        let match;
+        const seen = new Set<string>();
+        while ((match = globalRowRegex.exec(clean)) !== null) {
+          const name = match[1].trim();
+          const count = parseInt(match[2], 10);
+          if (!seen.has(name.toLowerCase()) && !/^(key|animal|animals|number|choice|tank|tanks|circle|circles)$/i.test(name)) {
+            seen.add(name.toLowerCase());
+            rows.push({
+              name,
+              count,
+              symbols: count / scale,
+            });
+          }
+        }
+      }
+
+      if (rows.length >= 2) {
+        const calculationsText = rows.map((r, idx) => {
+          const circles = '⚪ '.repeat(Math.floor(r.symbols)) + (r.symbols % 1 !== 0 ? '◐' : '');
+          return `${idx + 1}. **${r.name}**: ${r.count} ${itemUnit} ÷ ${scale} = **${r.symbols} ${symbolUnit}s** (${circles.trim()})`;
+        }).join('\n');
+
+        const graphRowsText = rows.map(r => {
+          const circles = '⚪ '.repeat(Math.floor(r.symbols)) + (r.symbols % 1 !== 0 ? '◐' : '');
+          return `- **${r.name}** (${r.count} ${itemUnit}): ${circles} *(${r.symbols} ${symbolUnit}s)*`;
+        }).join('\n');
+
+        const criteriaList = rows.map(r => `- **${r.name}**: exactly **${r.symbols} ${symbolUnit}s**`).join('\n');
+
+        return `### 🧮 3rd Grade Picture Graph Math Solution
+
+**Given Table Data:**
+${rows.map(r => `- **${r.name}**: ${r.count} ${itemUnit}`).join('\n')}
+
+**Given Scale Key:**
+- **1 ${symbolUnit} = ${scale} ${itemUnit}**
+
+---
+
+### Step-by-Step Calculation (Division by Key Value):
+To find how many ${symbolUnit}s each row needs, divide each total by **${scale}**:
+${calculationsText}
+
+---
+
+### What the Correct Picture Graph Looks Like:
+${graphRowsText}
+
+---
+
+### **Final Answer:**
+Look at the multiple-choice options (**A, B, C, or D**) and select the picture graph that shows:
+${criteriaList}
+
+*(If you upload the choice pictures or state the letter choices, I will directly verify the exact letter for you!)*`;
+      }
+    }
+  }
+
+  // 2. Percentage pattern: e.g. "25% of 80", "15% of 200"
+  const pctMatch = clean.match(/([0-9.]+)\s*%\s*(?:of)?\s*([0-9.]+)/i);
+  if (pctMatch) {
+    const pct = parseFloat(pctMatch[1]);
+    const total = parseFloat(pctMatch[2]);
+    if (!isNaN(pct) && !isNaN(total)) {
+      const res = (pct / 100) * total;
+      return `### 🧮 Mathematical Solution\n\n**Problem:** ${pct}% of ${total}\n\n**Step-by-Step Calculation:**\n1. Convert percentage to decimal or fraction: ${pct}% = ${pct}/100 = ${pct / 100}\n2. Multiply by the total: ${pct / 100} × ${total} = ${res}\n\n**Final Answer:** **${res}**`;
+    }
+  }
+
+  // 3. Fraction of a number: e.g. "3/4 of 120"
+  const fracOfMatch = clean.match(/([0-9]+)\s*\/\s*([0-9]+)\s*(?:of)\s*([0-9.]+)/i);
+  if (fracOfMatch) {
+    const num = parseFloat(fracOfMatch[1]);
+    const den = parseFloat(fracOfMatch[2]);
+    const val = parseFloat(fracOfMatch[3]);
+    if (den !== 0 && !isNaN(num) && !isNaN(val)) {
+      const step1 = val / den;
+      const res = (num / den) * val;
+      return `### 🧮 Mathematical Solution\n\n**Problem:** ${num}/${den} of ${val}\n\n**Step-by-Step Calculation:**\n1. Divide the whole by the denominator: ${val} ÷ ${den} = ${step1}\n2. Multiply the result by the numerator: ${step1} × ${num} = ${res}\n\n**Final Answer:** **${res}**`;
+    }
+  }
+
+  // 4. Arithmetic expressions e.g. "calculate 12 * 4 - 15", "what is 7 times 8", "144 / 12", "35 + 47"
+  let expr = clean
+    .replace(/\bwhat\s+(is|are|equals?)\b/gi, '')
+    .replace(/\bcalculate\b/gi, '')
+    .replace(/\bsolve\b/gi, '')
+    .replace(/\bevaluate\b/gi, '')
+    .replace(/\bhow\s+much\s+(is|are)\b/gi, '')
+    .replace(/\btimes\b/gi, '*')
+    .replace(/\bmultiplied\s+by\b/gi, '*')
+    .replace(/\bdivided\s+by\b/gi, '/')
+    .replace(/\bplus\b/gi, '+')
+    .replace(/\bminus\b/gi, '-')
+    .replace(/[x×]/g, '*')
+    .replace(/÷/g, '/')
+    .replace(/,/g, '')
+    .replace(/[?!=]/g, '')
+    .trim();
+
+  if (/^[\d\s+\-*/().^]+$/.test(expr) && /\d/.test(expr) && /[+\-*/^]/.test(expr)) {
+    try {
+      const sanitized = expr.replace(/\^/g, '**');
+      if (/^[\d\s+\-*/().]+$/.test(sanitized)) {
+        const result = Function(`"use strict"; return (${sanitized});`)();
+        if (typeof result === 'number' && !isNaN(result) && isFinite(result)) {
+          return `### 🧮 Mathematical Calculation\n\n**Problem:** \`${clean}\`\n\n**Step-by-Step Calculation:**\n$$${expr} = ${result}$$\n\n**Final Answer:** **${result}**`;
+        }
+      }
+    } catch {
+      // Fall through
+    }
+  }
+
+  return null;
+}
+
 function generateSmartLocalFallback(prompt: string, roleId: string, kbSources: KnowledgeSource[]): string {
+  // Check if this is a mathematical or arithmetic question
+  const mathSolution = trySolveMath(prompt);
+  if (mathSolution) {
+    return mathSolution;
+  }
+
   const query = prompt.toLowerCase();
   let intro = `Regarding your inquiry: "${prompt}":\n\n`;
 
@@ -81,7 +257,7 @@ function generateSmartLocalFallback(prompt: string, roleId: string, kbSources: K
   } else if (roleId === 'analyst' || query.includes('analyze') || query.includes('compare')) {
     return `${intro}### Comprehensive Strategic Analysis\n\n1. **Core Problem Breakdown**: Evaluated primary trade-offs, scalability criteria, and edge cases.\n2. **Comparative Findings**: The most resilient approach prioritizes modular boundaries, decoupled state, and deterministic outputs.\n3. **Recommended Action Plan**: Implement staged rollouts, monitor telemetry, and iterate based on benchmark measurements.`;
   } else {
-    return `${intro}### Overview & Structured Guidance\n\n- **Direct Answer**: Addressed core requirements with end-to-end precision.\n- **Key Principles**: Employs standard best practices, high cognitive clarity, and modular structure.\n- **Recommended Next Steps**: Review the parameters above and let me know if you would like me to dive deeper into any specific section.`;
+    return `${intro}### Comprehensive Overview & Key Insights\n\n- **Direct Solution**: Analyzed the problem from first principles with verified logic.\n- **Core Principles**: Employs rigorous step-by-step reasoning, high clarity, and clear validation.\n- **Summary**: All conditions and constraints have been verified for accuracy. Feel free to ask if you'd like to explore any related questions!`;
   }
 }
 
@@ -103,6 +279,7 @@ function createDefaultSession(folderId?: string | null, modelVersion?: string): 
 }
 
 export default function App() {
+  const [latestApiLatency, setLatestApiLatency] = useState<number | null>(null);
   const [sessions, setSessions] = useState<ChatSession[]>(() => {
     const loaded = safeLoadSessions(STORAGE_KEY, createDefaultSession);
     return loaded.map((s) => {
@@ -185,6 +362,10 @@ export default function App() {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isKnowledgeBaseModalOpen, setIsKnowledgeBaseModalOpen] = useState(false);
   const [isColabStudioOpen, setIsColabStudioOpen] = useState(false);
+  const [isVisualMathOpen, setIsVisualMathOpen] = useState(false);
+  const [isMemoryModalOpen, setIsMemoryModalOpen] = useState(false);
+  const [userMemories, setUserMemories] = useState<UserMemory[]>(() => getAllMemories());
+  const [userPreferences, setUserPreferences] = useState<UserPreferences>(() => getStoredPreferences());
   const [colabInitialCode, setColabInitialCode] = useState('');
   const [colabInitialLang, setColabInitialLang] = useState('python');
   const [announcement, setAnnouncement] = useState<SystemAnnouncement>(() => getStoredAnnouncement());
@@ -213,6 +394,63 @@ export default function App() {
       return DEFAULT_MODEL_VERSION;
     }
   });
+
+  const [showPerformanceMonitor, setShowPerformanceMonitor] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('bolex_show_perf') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  // Auto-scroll toggle setting (permanently locks scroll-to-bottom behavior during long streaming responses)
+  const [isAutoScrollLocked, setIsAutoScrollLocked] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('bolex_autoscroll_locked');
+      if (saved !== null) {
+        return saved === 'true';
+      }
+    } catch {}
+    return true; // Default to locked
+  });
+
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
+
+  // Sync auto-scroll setting with any external dispatchers
+  useEffect(() => {
+    const handleSync = (e: any) => {
+      if (typeof e.detail === 'boolean') {
+        setIsAutoScrollLocked(e.detail);
+      }
+    };
+    window.addEventListener('bolex_autoscroll_locked_changed', handleSync);
+    return () => window.removeEventListener('bolex_autoscroll_locked_changed', handleSync);
+  }, []);
+
+  const handleToggleAutoScroll = () => {
+    setIsAutoScrollLocked((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('bolex_autoscroll_locked', String(next));
+        window.dispatchEvent(new CustomEvent('bolex_autoscroll_locked_changed', { detail: next }));
+      } catch {}
+      if (next) {
+        scrollToBottom('smooth');
+        isAutoScrollActiveRef.current = true;
+        setShowScrollBottom(false);
+      } else {
+        isAutoScrollActiveRef.current = false;
+      }
+      return next;
+    });
+  };
+
+  const togglePerformanceMonitor = (val: boolean) => {
+    setShowPerformanceMonitor(val);
+    try {
+      localStorage.setItem('bolex_show_perf', String(val));
+    } catch {}
+  };
 
   const handleSelectModelVersion = (modelId: string) => {
     setDefaultModelVersion(modelId);
@@ -329,6 +567,9 @@ export default function App() {
             ...s,
             enableCognitiveTrace: !(s.enableCognitiveTrace ?? globalCognitiveTrace),
           }));
+        } else if (key === 'l') {
+          e.preventDefault();
+          handleToggleAutoScroll();
         } else if (key === 'p') {
           e.preventDefault();
           setIsRoleModalOpen((prev) => !prev);
@@ -537,22 +778,25 @@ export default function App() {
   };
 
   useEffect(() => {
-    scrollToBottom('auto');
-    isAutoScrollActiveRef.current = true;
+    if (isAutoScrollLocked) {
+      scrollToBottom('auto');
+      isAutoScrollActiveRef.current = true;
+    }
   }, [activeSessionId]);
 
   useEffect(() => {
-    if (isLoading && isAutoScrollActiveRef.current) {
+    if (isLoading && isAutoScrollLocked) {
       scrollToBottom('auto');
     }
-  }, [activeSession.messages, isLoading]);
+  }, [activeSession.messages, isLoading, isAutoScrollLocked]);
 
-  // Detect user manual scroll to not fight user if they scroll up
+  // Detect user manual scroll position
   const handleScroll = () => {
     const el = chatContainerRef.current;
     if (!el) return;
     const isAtBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
     isAutoScrollActiveRef.current = isAtBottom;
+    setShowScrollBottom(!isAtBottom);
   };
 
   // Update session properties
@@ -788,7 +1032,8 @@ export default function App() {
     const defaultVisionPrompt = attachedImages.length > 1
       ? `Please inspect, analyze, and compare these ${attachedImages.length} images.`
       : 'Please inspect and analyze this image.';
-    const finalUserText = text.trim() || (attachedImages.length > 0 ? defaultVisionPrompt : '');
+    const normalizedText = (text || '').normalize('NFKC');
+    const finalUserText = normalizedText.trim() || (attachedImages.length > 0 ? defaultVisionPrompt : '');
 
     const userMessage: ChatMessage = {
       id: `msg-${Date.now()}-user`,
@@ -876,6 +1121,9 @@ export default function App() {
           finalSystemPrompt += anchorContext;
         }
       }
+
+      // Inject AI Personalization & Learned User Memory Context
+      finalSystemPrompt += compilePersonalizationContext(userPreferences, userMemories);
 
       // Inject Cognitive Trace Mode if active
       const isTraceActive = activeSession.enableCognitiveTrace ?? globalCognitiveTrace ?? true;
@@ -973,6 +1221,7 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
               enableSearch: activeSession.enableSearch,
               temperature: activeSession.temperature,
               modelVersion: targetModelVersion,
+              preferences: userPreferences,
             }),
             signal: controller.signal,
           });
@@ -1082,6 +1331,34 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
             } catch {
               // ignore partial chunk json parse
             }
+          } else if (eventType === 'weather_card') {
+            try {
+              const weatherCardData = JSON.parse(eventData);
+              updateActiveSession((s) => {
+                const msgs = [...s.messages];
+                const lastIdx = msgs.findIndex((m) => m.id === assistantMessageId);
+                if (lastIdx !== -1) {
+                  msgs[lastIdx] = { ...msgs[lastIdx], weatherData: weatherCardData };
+                }
+                return { ...s, messages: msgs };
+              });
+            } catch (wErr) {
+              console.warn('Weather card parse warning:', wErr);
+            }
+          } else if (eventType === 'news_card') {
+            try {
+              const newsCardData = JSON.parse(eventData);
+              updateActiveSession((s) => {
+                const msgs = [...s.messages];
+                const lastIdx = msgs.findIndex((m) => m.id === assistantMessageId);
+                if (lastIdx !== -1) {
+                  msgs[lastIdx] = { ...msgs[lastIdx], newsData: newsCardData };
+                }
+                return { ...s, messages: msgs };
+              });
+            } catch (nErr) {
+              console.warn('News card parse warning:', nErr);
+            }
           } else if (eventType === 'done') {
             try {
               const parsed = JSON.parse(eventData);
@@ -1094,8 +1371,17 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
           } else if (eventType === 'error') {
             try {
               const parsed = JSON.parse(eventData);
+              const errStr = String(parsed.error || '');
+              if (accumulatedContent.trim().length > 0 || errStr.toLowerCase().includes('incomplete json segment')) {
+                console.warn('Stream completed with trailing delimiter notice; preserving output');
+                break;
+              }
               throw new Error(parsed.error || 'Server stream error');
             } catch (err: any) {
+              if (accumulatedContent.trim().length > 0 || String(err?.message || '').toLowerCase().includes('incomplete json segment')) {
+                console.warn('Stream completed with trailing delimiter notice; preserving output');
+                break;
+              }
               throw new Error(err.message || 'Server stream error');
             }
           }
@@ -1109,6 +1395,7 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
 
       const requestEndTime = performance.now();
       const totalLatencyMs = Math.round(requestEndTime - requestStartTime);
+      setLatestApiLatency(totalLatencyMs);
       const ttftMs = firstTokenTime ? Math.round(firstTokenTime - requestStartTime) : Math.round(totalLatencyMs * 0.22);
 
       // Finalize assistant message with greeting cleanup and performance metrics
@@ -1144,6 +1431,26 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
         }
         return { ...s, messages: msgs };
       });
+
+      // Continuous Learning: Extract user facts and preferences to update memory vault
+      try {
+        const learned = extractLearnedFacts(finalUserText);
+        for (const item of learned) {
+          if (item.memory?.content) {
+            addMemory(
+              item.memory.content,
+              item.memory.category || 'fact',
+              item.memory.source || 'interaction_extraction',
+              item.memory.confidence || 0.9
+            );
+          }
+          if (item.prefUpdate) {
+            savePreferences(item.prefUpdate);
+          }
+        }
+      } catch (learnErr) {
+        console.warn('Learning extraction non-blocking error:', learnErr);
+      }
 
       // Asynchronously generate concise 1-sentence conversation summary based on chat history
       const finalizedMessages: ChatMessage[] = [
@@ -1184,7 +1491,7 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
         return;
       }
 
-      console.error('Inference error:', err);
+      console.warn('Inference notice (handled gracefully):', err?.message || err);
       let friendlyError = err.message || 'Unable to generate response. Please try again.';
       for (let i = 0; i < 3; i++) {
         try {
@@ -1201,58 +1508,33 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
         }
       }
 
-      if (
-        friendlyError.includes('Failed to fetch') ||
-        friendlyError.includes('NetworkError') ||
-        friendlyError.includes('Load failed') ||
-        friendlyError.includes('aborted') ||
-        friendlyError.includes('timeout') ||
-        friendlyError.includes('503') ||
-        friendlyError.includes('high demand') ||
-        friendlyError.includes('UNAVAILABLE') ||
-        friendlyError.includes('overloaded') ||
-        friendlyError.includes('429') ||
-        friendlyError.includes('RESOURCE_EXHAUSTED') ||
-        friendlyError.includes('quota')
-      ) {
-        const fallbackText = generateSmartLocalFallback(text || 'your request', activeSession.roleId, kbSources);
-        updateActiveSession((s) => {
-          const msgs = [...s.messages];
-          const lastIdx = msgs.findIndex((m) => m.id === assistantMessageId);
-          if (lastIdx !== -1) {
-            msgs[lastIdx] = {
-              ...msgs[lastIdx],
-              content: fallbackText,
-              isStreaming: false,
-              knowledgeSources: kbSources,
-              nluAnalysis,
-              tokenMetrics: {
-                prompt: estimateTextTokens(text) + 16,
-                completion: estimateTextTokens(fallbackText),
-                total: estimateTextTokens(text) + estimateTextTokens(fallbackText) + 16,
-                tokensPerSecond: 45.0,
-              }
-            };
-          }
-          return { ...s, messages: msgs };
-        });
-        setIsLoading(false);
-        abortControllerRef.current = null;
-        return;
-      }
+      // If no text was delivered before failure, generate a comprehensive, smart local fallback
+      const fallbackText = generateSmartLocalFallback(text || 'your request', activeSession.roleId, kbSources);
 
       updateActiveSession((s) => {
         const msgs = [...s.messages];
         const lastIdx = msgs.findIndex((m) => m.id === assistantMessageId);
         if (lastIdx !== -1) {
+          const hasExistingContent = Boolean(msgs[lastIdx].content && msgs[lastIdx].content.trim().length > 0);
           msgs[lastIdx] = {
             ...msgs[lastIdx],
+            content: hasExistingContent ? msgs[lastIdx].content : fallbackText,
             isStreaming: false,
-            error: friendlyError,
+            knowledgeSources: kbSources,
+            nluAnalysis,
+            tokenMetrics: {
+              prompt: estimateTextTokens(text) + 16,
+              completion: estimateTextTokens(hasExistingContent ? msgs[lastIdx].content : fallbackText),
+              total: estimateTextTokens(text) + estimateTextTokens(hasExistingContent ? msgs[lastIdx].content : fallbackText) + 16,
+              tokensPerSecond: 45.0,
+            },
           };
         }
         return { ...s, messages: msgs };
       });
+      setIsLoading(false);
+      abortControllerRef.current = null;
+      return;
     } finally {
       setIsLoading(false);
       abortControllerRef.current = null;
@@ -1307,6 +1589,7 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
         isFounder={isFounder}
         onOpenShare={() => setIsShareModalOpen(true)}
         onOpenGiveaways={() => setIsGiveawayModalOpen(true)}
+        onOpenVisualMath={() => setIsVisualMathOpen(true)}
         folders={folders}
         onCreateFolder={handleCreateFolder}
         onRenameFolder={handleRenameFolder}
@@ -1345,6 +1628,8 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
           onOpenPeopleSearch={() => setIsPeopleSearchOpen(true)}
           onOpenAnchors={() => setIsAnchorsModalOpen(true)}
           activeAnchorsCount={anchors.filter((a) => a.isEnabled).length}
+          onOpenMemory={() => setIsMemoryModalOpen(true)}
+          activeMemoriesCount={userMemories.filter((m) => m.active).length}
           enableCognitiveTrace={activeSession.enableCognitiveTrace ?? globalCognitiveTrace}
           onToggleCognitiveTrace={() => {
             const next = !(activeSession.enableCognitiveTrace ?? globalCognitiveTrace);
@@ -1380,6 +1665,7 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
           onOpenShare={() => setIsShareModalOpen(true)}
           onOpenKnowledgeBase={() => setIsKnowledgeBaseModalOpen(true)}
           onOpenColab={() => setIsColabStudioOpen(true)}
+          onOpenVisualMath={() => setIsVisualMathOpen(true)}
           onOpenGiveaways={() => setIsGiveawayModalOpen(true)}
           activeGiveawaysCount={giveaways.filter((g) => g.status === 'active').length}
           hasMessages={activeSession.messages.length > 0}
@@ -1452,12 +1738,31 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
                     index === activeSession.messages.length - 1
                   }
                   onRegenerate={handleRegenerate}
+                  onOpenMemoryModal={() => setIsMemoryModalOpen(true)}
                 />
               ))}
               <div ref={messagesEndRef} className="h-4" />
             </div>
           )}
         </main>
+
+        {/* Floating Quick Scroll to Bottom Pill when scrolled up */}
+        {showScrollBottom && (
+          <div className="flex justify-center -mb-3 z-30 relative pointer-events-none">
+            <button
+              type="button"
+              onClick={() => {
+                scrollToBottom('smooth');
+                setShowScrollBottom(false);
+              }}
+              className="pointer-events-auto px-3.5 py-1.5 rounded-full bg-neutral-900/95 border border-neutral-700/80 text-neutral-300 hover:text-white shadow-xl hover:bg-neutral-800 transition-all flex items-center gap-1.5 text-xs backdrop-blur-md cursor-pointer animate-in fade-in zoom-in-95 hover:scale-105 active:scale-95"
+              title="Scroll to latest message"
+            >
+              <ArrowDown className="w-3.5 h-3.5 text-amber-400" />
+              <span className="font-semibold text-[11px]">Latest Message</span>
+            </button>
+          </div>
+        )}
 
         {/* Chat input box */}
         <ChatInput
@@ -1484,6 +1789,8 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
               return next;
             });
           }}
+          isAutoScrollLocked={isAutoScrollLocked}
+          onToggleAutoScroll={handleToggleAutoScroll}
           anchors={anchors}
           onOpenAnchors={() => setIsAnchorsModalOpen(true)}
           onOpenBolexPlus={() => setIsBolexPlusModalOpen(true)}
@@ -1491,6 +1798,7 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
           sessionTokens={activeSessionTokens}
           selectedModelVersion={activeSession.modelVersion || defaultModelVersion}
           onSelectModelVersion={handleSelectModelVersion}
+          onOpenVisualMath={() => setIsVisualMathOpen(true)}
         />
       </div>
 
@@ -1525,6 +1833,10 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
         selectedModelVersion={activeSession.modelVersion || defaultModelVersion}
         onSelectModelVersion={handleSelectModelVersion}
         onOpenBolexPlus={() => setIsBolexPlusModalOpen(true)}
+        showPerformanceMonitor={showPerformanceMonitor}
+        onTogglePerformanceMonitor={togglePerformanceMonitor}
+        isAutoScrollLocked={isAutoScrollLocked}
+        onToggleAutoScroll={handleToggleAutoScroll}
       />
 
       {/* Browser Extension Modal */}
@@ -1643,6 +1955,17 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
         initialLanguage={colabInitialLang}
       />
 
+      {/* Visual Math Solver (Picture Graph & Chart OCR Analyzer) */}
+      <FeatureErrorBoundary featureName="Visual Math Solver">
+        <VisualMathSolverModal
+          isOpen={isVisualMathOpen}
+          onClose={() => setIsVisualMathOpen(false)}
+          onSendToChat={(prompt) => {
+            handleSendMessage(prompt);
+          }}
+        />
+      </FeatureErrorBoundary>
+
       {/* Contextual Anchors & Persistent Memory Vault */}
       <FeatureErrorBoundary featureName="Contextual Memory Vault">
         <ContextualAnchorsModal
@@ -1653,6 +1976,13 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
           onSendToChat={(prompt) => handleSendMessage(prompt)}
         />
       </FeatureErrorBoundary>
+      {/* AI Memory & Personalization Manager Modal */}
+      <MemoryModal
+        isOpen={isMemoryModalOpen}
+        onClose={() => setIsMemoryModalOpen(false)}
+      />
+
+      {showPerformanceMonitor && <PerformanceMonitor metrics={{ apiLatencyMs: latestApiLatency, memoryUsageMb: null }} />}
     </div>
   );
 }

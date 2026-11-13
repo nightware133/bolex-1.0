@@ -1,4 +1,4 @@
-import { NLUAnalysisResult } from '../types';
+import { NLUAnalysisResult, NLUEntity, NLUDetailedIntent } from '../types';
 
 export interface IdiomEntry {
   phrase: string;
@@ -228,11 +228,60 @@ export const SYNONYM_MAP: Record<string, string[]> = {
   'big': ['large-scale', 'high-throughput', 'enterprise-grade', 'massive']
 };
 
+export interface EntityDefinition {
+  name: string;
+  category: NLUEntity['category'];
+  patterns: RegExp[];
+}
+
+export const DOMAIN_ENTITIES_TAXONOMY: EntityDefinition[] = [
+  // Programming Languages
+  { name: 'TypeScript', category: 'language', patterns: [/\btypescript\b/i, /\bts\b/i] },
+  { name: 'JavaScript', category: 'language', patterns: [/\bjavascript\b/i, /\bjs\b/i, /\bes6\b/i] },
+  { name: 'Python', category: 'language', patterns: [/\bpython(?:3)?\b/i, /\bpy\b/i] },
+  { name: 'Rust', category: 'language', patterns: [/\brust\b/i, /\bcargo\b/i] },
+  { name: 'Go / Golang', category: 'language', patterns: [/\bgolang\b/i, /\bgo\s+routine\b/i] },
+  { name: 'SQL', category: 'language', patterns: [/\bsql\b/i, /\bpostgres(?:ql)?\b/i, /\bmysql\b/i, /\bsqlite\b/i] },
+  { name: 'HTML5', category: 'language', patterns: [/\bhtml(?:5)?\b/i] },
+  { name: 'CSS3 / Tailwind', category: 'language', patterns: [/\bcss(?:3)?\b/i, /\btailwind(?:css)?\b/i] },
+  { name: 'Bash / Shell', category: 'language', patterns: [/\bbash\b/i, /\bzsh\b/i, /\bshell\b/i] },
+  { name: 'C++', category: 'language', patterns: [/\bc\+\+\b/i, /\bcpp\b/i] },
+
+  // Frameworks & Libraries
+  { name: 'React', category: 'framework', patterns: [/\breact(?:js)?\b/i, /\bjsx\b/i, /\btsx\b/i] },
+  { name: 'Node.js', category: 'framework', patterns: [/\bnode(?:js)?\b/i] },
+  { name: 'Express', category: 'framework', patterns: [/\bexpress(?:js)?\b/i] },
+  { name: 'Vite', category: 'framework', patterns: [/\bvite(?:js)?\b/i] },
+  { name: 'Next.js', category: 'framework', patterns: [/\bnext(?:js)?\b/i] },
+  { name: 'Firebase', category: 'framework', patterns: [/\bfirebase\b/i, /\bfirestore\b/i] },
+  { name: 'Drizzle ORM', category: 'framework', patterns: [/\bdrizzle\b/i] },
+  { name: 'Lucide Icons', category: 'framework', patterns: [/\blucide\b/i] },
+  { name: 'Three.js', category: 'framework', patterns: [/\bthree(?:js)?\b/i, /\bwebgl\b/i] },
+
+  // Concepts & Architecture
+  { name: 'REST API', category: 'concept', patterns: [/\brest(?:ful)?\s*(?:api|endpoint)?\b/i] },
+  { name: 'GraphQL', category: 'concept', patterns: [/\bgraphql\b/i] },
+  { name: 'WebSocket', category: 'concept', patterns: [/\bwebsockets?\b/i, /\bsse\b/i] },
+  { name: 'OAuth 2.0', category: 'concept', patterns: [/\boauth(?:2(?:\.0)?)?\b/i, /\bjwt\b/i, /\btoken\b/i] },
+  { name: 'Docker / Containers', category: 'concept', patterns: [/\bdocker(?:file)?\b/i, /\bcontainer(?:s|ized)?\b/i] },
+  { name: 'Server-Sent Events', category: 'concept', patterns: [/\bserver-sent events\b/i, /\bevent-source\b/i] },
+  { name: 'Natural Language Understanding', category: 'concept', patterns: [/\bnlu\b/i, /\bnlp\b/i, /\bintent\s+recognition\b/i, /\bentity\s+extraction\b/i] },
+  { name: 'Grounding & Search', category: 'concept', patterns: [/\bgrounding\b/i, /\bgoogle\s+search\b/i, /\bweb\s+search\b/i] },
+  { name: 'Vector Embeddings / RAG', category: 'concept', patterns: [/\brag\b/i, /\bvector\s+database\b/i, /\bembeddings?\b/i] },
+
+  // Actions
+  { name: 'Code Generation', category: 'action', patterns: [/\b(?:create|build|scaffold|write|generate|implement)\s+(?:a|an|the|new)?\s*(?:component|endpoint|function|app|page|class|code)\b/i] },
+  { name: 'Debugging & Fix', category: 'action', patterns: [/\b(?:debug|fix|repair|solve|troubleshoot|resolve)\s+(?:bug|error|issue|crash|failure|warning)?\b/i] },
+  { name: 'Refactoring', category: 'action', patterns: [/\b(?:refactor|clean\s+up|optimize|streamline|modernize|modularize)\b/i] },
+  { name: 'Summarization', category: 'action', patterns: [/\b(?:summarize|summarise|tl;?dr|digest|condense|key\s+takeaways)\b/i] },
+  { name: 'Explanation & Teaching', category: 'action', patterns: [/\b(?:explain|demystify|teach\s+me|how\s+does\s+.*work|walk\s+through|deep\s+dive)\b/i] }
+];
+
 /**
- * Analyzes natural language input for idioms, syntactic complexity, entities, and intent.
+ * Analyzes natural language input for idioms, syntactic complexity, fine-grained intents, and domain entities.
  */
 export function analyzeNaturalLanguage(query: string): NLUAnalysisResult {
-  const trimmed = query.trim();
+  const trimmed = (query || '').normalize('NFKC').trim();
   const detectedIdioms: { phrase: string; meaning: string; category: string }[] = [];
 
   let normalized = trimmed;
@@ -261,69 +310,167 @@ export function analyzeNaturalLanguage(query: string): NLUAnalysisResult {
     syntacticComplexity = 'compound';
   }
 
-  // 3. Classify Domain Intent
-  const engineeringKeywords = /\b(code|react|typescript|javascript|python|sql|database|api|architecture|function|component|server|css|html|bug|debug|refactor|performance|latency|docker|aws|git|rest|graphql|sse|websocket)\b/i;
-  const factualKeywords = /\b(what is|who was|history of|when did|explain|theory|science|planet|country|capital of|biography|definition|fermi paradox|quantum|relativity)\b/i;
-
-  const isEng = engineeringKeywords.test(trimmed);
-  const isFact = factualKeywords.test(trimmed);
-
-  let intent: 'engineering' | 'factual' | 'conversational' | 'hybrid' = 'conversational';
-  if (isEng && isFact) {
-    intent = 'hybrid';
-  } else if (isEng) {
-    intent = 'engineering';
-  } else if (isFact) {
-    intent = 'factual';
-  }
-
-  // 4. Extract Key Entities (alphanumeric phrases, capital words, technical terms)
-  const words = trimmed.replace(/[^\w\s-]/g, '').split(/\s+/);
-  const keyEntities: string[] = [];
-  const stopWords = new Set(['the', 'a', 'an', 'is', 'are', 'in', 'on', 'at', 'for', 'to', 'of', 'and', 'or', 'with', 'by', 'from', 'what', 'how', 'why', 'can', 'you', 'please', 'help', 'me']);
-
-  for (const w of words) {
-    const lower = w.toLowerCase();
-    if (w.length > 2 && !stopWords.has(lower) && !keyEntities.includes(w)) {
-      if (w[0] === w[0].toUpperCase() || w.includes('-') || lower.length > 5) {
-        keyEntities.push(w);
+  // 3. Extract Typed Domain Entities
+  const entities: NLUEntity[] = [];
+  for (const entityDef of DOMAIN_ENTITIES_TAXONOMY) {
+    let matched = false;
+    for (const pat of entityDef.patterns) {
+      if (pat.test(trimmed)) {
+        matched = true;
+        break;
       }
     }
+    if (matched && !entities.some(e => e.name === entityDef.name)) {
+      entities.push({
+        name: entityDef.name,
+        category: entityDef.category,
+        confidence: 0.94
+      });
+    }
+  }
+
+  // Fallback entity extraction for capitalized nouns and technical keywords
+  const words = trimmed.replace(/[^\w\s-]/g, '').split(/\s+/);
+  const stopWords = new Set(['the', 'a', 'an', 'is', 'are', 'in', 'on', 'at', 'for', 'to', 'of', 'and', 'or', 'with', 'by', 'from', 'what', 'how', 'why', 'can', 'you', 'please', 'help', 'me', 'this', 'that', 'there', 'here', 'when', 'which', 'where']);
+  for (const w of words) {
+    const lower = w.toLowerCase();
+    if (w.length > 2 && !stopWords.has(lower)) {
+      if ((w[0] === w[0].toUpperCase() || w.includes('-') || lower.length > 6) && !entities.some(e => e.name.toLowerCase() === lower)) {
+        if (entities.length < 8) {
+          entities.push({
+            name: w,
+            category: 'general',
+            confidence: 0.82
+          });
+        }
+      }
+    }
+  }
+
+  // 4. Fine-grained Intent Classification
+  let detailedIntent: NLUDetailedIntent = 'conversational';
+  let intentLabel = 'General Conversation';
+  let intentConfidence = 0.85;
+
+  const mathPatterns = /\b(math|arithmetic|calculate|calculation|solve|eval|evaluate|multiply|multiplication|divided by|division|times|plus|minus|\badd\b|\bsubtract\b|fraction|fractions|percent|percentage|equation|formula|algebra|geometry|perimeter|area|picture graph|pictograph|bar graph|line plot|frequency table|data table|scale factor|grade math|math problem|how many|how much|\d+\s*[\+\-\*\/x×÷\^]\s*\d+)\b/i;
+  const codeGenPatterns = /\b(build|write|create|code|scaffold|generate|implement|add a feature|new component|endpoint|route)\b/i;
+  const debugPatterns = /\b(debug|fix|bug|error|fails|exception|broken|crash|cannot|troubleshoot|issue|trace|syntax error)\b/i;
+  const archPatterns = /\b(architecture|design|schema|database|system design|scalable|microservice|pattern|infrastructure)\b/i;
+  const explainPatterns = /\b(explain|how does|what is|why does|difference between|demystify|walk me through|clarify|teach)\b/i;
+  const summarizePatterns = /\b(summarize|summary|summarise|tl;?dr|condense|brief|key takeaways|bullet points of)\b/i;
+  const refactorPatterns = /\b(refactor|clean up|optimize|modernize|improve|modularize|performance|speed up)\b/i;
+  const commandPatterns = /\b(command|bash|terminal|cli|docker run|npm install|git |shell script)\b/i;
+  const factualPatterns = /\b(who is|who was|history of|when was|capital of|where is|population|biography|scientific fact|discovery)\b/i;
+
+  if (mathPatterns.test(trimmed)) {
+    detailedIntent = 'math_reasoning';
+    intentLabel = 'Math & Quantitative Logic';
+    intentConfidence = 0.98;
+  } else if (debugPatterns.test(trimmed)) {
+    detailedIntent = 'debugging';
+    intentLabel = 'Bug Debugging & Troubleshooting';
+    intentConfidence = 0.95;
+  } else if (refactorPatterns.test(trimmed)) {
+    detailedIntent = 'refactoring';
+    intentLabel = 'Code Refactoring & Optimization';
+    intentConfidence = 0.92;
+  } else if (codeGenPatterns.test(trimmed)) {
+    detailedIntent = 'code_generation';
+    intentLabel = 'Code Generation & Implementation';
+    intentConfidence = 0.94;
+  } else if (archPatterns.test(trimmed)) {
+    detailedIntent = 'architecture_design';
+    intentLabel = 'System Architecture & Design';
+    intentConfidence = 0.91;
+  } else if (summarizePatterns.test(trimmed)) {
+    detailedIntent = 'summarization';
+    intentLabel = 'Text & Document Summarization';
+    intentConfidence = 0.96;
+  } else if (commandPatterns.test(trimmed)) {
+    detailedIntent = 'system_command';
+    intentLabel = 'CLI & System Commands';
+    intentConfidence = 0.90;
+  } else if (factualPatterns.test(trimmed)) {
+    detailedIntent = 'factual_lookup';
+    intentLabel = 'Factual Knowledge Lookup';
+    intentConfidence = 0.88;
+  } else if (explainPatterns.test(trimmed)) {
+    detailedIntent = 'explanation';
+    intentLabel = 'Conceptual Explanation & Teaching';
+    intentConfidence = 0.93;
+  }
+
+  // Map to legacy 4-way intent for backward compatibility
+  let legacyIntent: 'engineering' | 'factual' | 'conversational' | 'hybrid' = 'conversational';
+  if (detailedIntent === 'math_reasoning' || detailedIntent === 'code_generation' || detailedIntent === 'debugging' || detailedIntent === 'architecture_design' || detailedIntent === 'refactoring' || detailedIntent === 'system_command') {
+    legacyIntent = 'engineering';
+  } else if (detailedIntent === 'factual_lookup') {
+    legacyIntent = 'factual';
+  } else if (detailedIntent === 'explanation' || detailedIntent === 'summarization') {
+    legacyIntent = 'hybrid';
   }
 
   return {
     detectedIdioms,
     normalizedQuery: normalized,
-    intent,
+    intent: legacyIntent,
+    detailedIntent,
+    intentLabel,
+    intentConfidence,
     syntacticComplexity,
-    keyEntities: keyEntities.slice(0, 6)
+    keyEntities: entities.map(e => e.name).slice(0, 8),
+    entities
   };
 }
 
 /**
  * Few-shot linguistic training exemplars injected into Gemini context
- * to enhance model NLU comprehension of idioms, metaphors, and complex syntax.
+ * to enhance model NLU comprehension of idioms, metaphors, intents, entities, and complex syntax.
  */
 export function getNLUTrainingSystemPrompt(analysis?: NLUAnalysisResult): string {
-  let prompt = `[ADVANCED NATURAL LANGUAGE UNDERSTANDING (NLU) SYSTEM]:
-You are trained on diverse natural language expressions across technical and conversational English.
-You excel at:
-1. Idiom & Colloquialism Resolution: Deconstruct and interpret idioms, metaphors, and informal phrasing (e.g. "yak shaving", "bikeshedding", "heisenbug", "cut corners", "bite the bullet", "elephant in the room") by extracting the underlying semantic intent rather than taking the literal words.
-2. Complex Syntactic Processing: Handle complex sentences with nested conditions, concessive clauses ("notwithstanding...", "assuming that...", "unless..."), and multiple interdependent requirements without getting confused.
-3. Synonym & Semantic Invariance: Recognize that queries phrased with varied vocabulary ("scaffold a performant endpoint" vs "build a fast API route") share identical intent.
-4. Direct & Articulate Output: Address the exact core problem clearly and directly. Never lecture the user about their choice of words or idioms unless they explicitly ask for etymology.`;
+  let prompt = `[ADVANCED NATURAL LANGUAGE UNDERSTANDING (NLU) ENGINE ACTIVE]:
+You are operating in deep semantic comprehension mode with real-time Natural Language Understanding.
+Primary Capabilities:
+1. Intent Recognition: Identify the precise operational goal of the user (e.g. math reasoning, code generation, deep debugging, architecture design, conceptual explanation).
+2. Entity Extraction: Pinpoint all domain-specific technologies, libraries, architectural concepts, metrics, quantities, and data structures.
+3. Idiom & Colloquialism Resolution: Deconstruct and interpret idioms, metaphors, and informal phrasing (e.g. "yak shaving", "bikeshedding", "heisenbug", "cut corners", "bite the bullet", "elephant in the room") by extracting the underlying semantic intent rather than taking the literal words.
+4. Complex Syntactic Processing: Handle complex sentences with nested conditions, concessive clauses ("notwithstanding...", "assuming that...", "unless..."), and multiple interdependent requirements without getting confused.
+5. Direct, Production-Grade Output: Align your tone and output structure directly with the recognized intent and technical entities.`;
 
-  if (analysis && analysis.detectedIdioms.length > 0) {
-    prompt += `\n\n[DETECTED IDIOMS IN USER QUERY - RESOLVED MEANINGS]:`;
-    for (const item of analysis.detectedIdioms) {
-      prompt += `\n- "${item.phrase}": ${item.meaning}`;
+  if (analysis) {
+    if (analysis.detailedIntent && analysis.intentLabel) {
+      prompt += `\n\n[DETECTED INTENT]: ${analysis.intentLabel} (${analysis.detailedIntent}) [Confidence: ${Math.round((analysis.intentConfidence || 0.9) * 100)}%]`;
     }
-  }
 
-  if (analysis && analysis.syntacticComplexity === 'complex') {
-    prompt += `\n\n[COMPLEX SYNTAX DIRECTIVE]:
-The user's input contains complex conditional clauses or multi-part dependencies. Ensure you systematically address each condition, premise, and trade-off in your answer.`;
+    if (analysis.detailedIntent === 'math_reasoning') {
+      prompt += `\n\n[SUPREME MATHEMATICAL ACCURACY & STEP-BY-STEP REASONING DIRECTIVE]:
+This request involves mathematical calculation, school arithmetic, word problems, or data interpretation (from 3rd-grade elementary arithmetic to advanced math).
+1. Step-by-Step Breakdown: Identify given information, numbers, and scale keys.
+2. Picture Graphs & Pictographs:
+   - For picture graphs with a key (e.g. "Key: 1 circle = 5 animals"): divide each total by the key value (e.g. 30 ÷ 5 = 6 circles, 20 ÷ 5 = 4 circles, 50 ÷ 5 = 10 circles, 10 ÷ 5 = 2 circles).
+   - Render the complete picture graph visually using circles (⚪⚪⚪⚪⚪⚪) or symbols.
+   - Describe which multiple-choice option (A, B, C, or D) matches the calculated row counts.
+3. Verification: Double-check all intermediate addition, subtraction, multiplication, and division operations.
+4. Conclude with a clear, unambiguous final statement (e.g. **Final Answer:** [value/choice]).`;
+    }
+
+    if (analysis.entities && analysis.entities.length > 0) {
+      prompt += `\n[EXTRACTED ENTITIES]: ${analysis.entities.map(e => `${e.name} (${e.category})`).join(', ')}`;
+    }
+
+    if (analysis.detectedIdioms.length > 0) {
+      prompt += `\n\n[DETECTED IDIOMS - RESOLVED MEANINGS]:`;
+      for (const item of analysis.detectedIdioms) {
+        prompt += `\n- "${item.phrase}": ${item.meaning}`;
+      }
+    }
+
+    if (analysis.syntacticComplexity === 'complex') {
+      prompt += `\n\n[COMPLEX SYNTAX DIRECTIVE]:
+The user's query contains complex conditional clauses or multi-part dependencies. Systematically address each condition, premise, and trade-off in your response.`;
+    }
   }
 
   return prompt;
 }
+

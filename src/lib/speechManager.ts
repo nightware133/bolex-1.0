@@ -50,20 +50,6 @@ class SpeechManager {
 
   public subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
-    // Queue callback to avoid synchronous React 19 concurrent state updates during render
-    if (typeof queueMicrotask === 'function') {
-      queueMicrotask(() => {
-        if (this.listeners.has(listener)) {
-          listener(this.state);
-        }
-      });
-    } else {
-      setTimeout(() => {
-        if (this.listeners.has(listener)) {
-          listener(this.state);
-        }
-      }, 0);
-    }
     return () => {
       this.listeners.delete(listener);
     };
@@ -261,6 +247,9 @@ class SpeechManager {
       this.timer = null;
     }
     try {
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
       window.speechSynthesis.cancel();
     } catch {
       // ignore

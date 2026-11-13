@@ -21,7 +21,11 @@ import {
   X,
   Eye,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Brain,
+  Tag,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { ChatMessage } from '../types';
 import { AI_MODELS } from '../constants';
@@ -32,6 +36,8 @@ import { getSpeechMetrics } from '../lib/speech';
 import { useAuth } from '../context/AuthContext';
 import { MessageFeedbackWidget } from './MessageFeedbackWidget';
 import { KnowledgeCitationPills } from './KnowledgeCitationPills';
+import { WeatherCard } from './WeatherCard';
+import { NewsCard } from './NewsCard';
 
 interface MessageItemProps {
   message: ChatMessage;
@@ -42,6 +48,7 @@ interface MessageItemProps {
   sessionId?: string;
   sessionTitle?: string;
   userPromptSnippet?: string;
+  onOpenMemoryModal?: () => void;
 }
 
 const SPEED_OPTIONS = [0.8, 1.0, 1.25, 1.5, 2.0];
@@ -55,6 +62,7 @@ export const MessageItem = memo(function MessageItem({
   sessionId = 'active-session',
   sessionTitle = 'Chat Session',
   userPromptSnippet,
+  onOpenMemoryModal,
 }: MessageItemProps) {
   const [copied, setCopied] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
@@ -62,6 +70,7 @@ export const MessageItem = memo(function MessageItem({
   const [feedback, setFeedback] = useState<'up' | 'down' | null>(null);
   const [speechState, setSpeechState] = useState<SpeechState>(() => speechManager.getState());
   const [showSpeedControls, setShowSpeedControls] = useState(false);
+  const [showNluDetails, setShowNluDetails] = useState(false);
   const isUser = message.role === 'user';
   const messageImages = (message.images && message.images.length > 0)
     ? message.images
@@ -426,11 +435,82 @@ export const MessageItem = memo(function MessageItem({
             </div>
           </div>
 
+          {/* NLU Semantic Understanding & Entity Recognition Badge */}
+          {message.nluAnalysis && (
+            <div className="pt-0.5 pb-1">
+              <button
+                type="button"
+                onClick={() => setShowNluDetails(prev => !prev)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-neutral-900/90 hover:bg-neutral-850 border border-neutral-800 text-[11px] text-neutral-300 hover:text-white transition-all cursor-pointer shadow-xs"
+                title="View Natural Language Understanding (NLU) analysis"
+              >
+                <Brain className="w-3.5 h-3.5 text-cyan-400" />
+                <span className="font-medium text-neutral-200">
+                  NLU Intent: <span className="text-cyan-300 font-semibold">{message.nluAnalysis.intentLabel || message.nluAnalysis.intent}</span>
+                </span>
+                {message.nluAnalysis.intentConfidence && (
+                  <span className="text-cyan-400 font-mono text-[10px]">
+                    ({Math.round(message.nluAnalysis.intentConfidence * 100)}%)
+                  </span>
+                )}
+                {message.nluAnalysis.entities && message.nluAnalysis.entities.length > 0 && (
+                  <span className="text-neutral-500 hidden sm:inline text-[10.5px]">
+                    • {message.nluAnalysis.entities.slice(0, 3).map(e => e.name).join(', ')}
+                  </span>
+                )}
+                {showNluDetails ? <ChevronUp className="w-3 h-3 text-neutral-400" /> : <ChevronDown className="w-3 h-3 text-neutral-400" />}
+              </button>
+
+              {showNluDetails && (
+                <div className="mt-1.5 p-3 rounded-xl bg-neutral-950/80 border border-cyan-500/20 text-xs space-y-2.5 animate-in fade-in duration-150">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px]">
+                    <span className="text-neutral-400">Classified Semantic Intent:</span>
+                    <span className="font-mono text-cyan-300 font-bold bg-cyan-950/40 px-2 py-0.5 rounded border border-cyan-800/40 self-start sm:self-auto">
+                      {message.nluAnalysis.detailedIntent || message.nluAnalysis.intent} ({Math.round((message.nluAnalysis.intentConfidence || 0.9) * 100)}% match)
+                    </span>
+                  </div>
+
+                  {message.nluAnalysis.entities && message.nluAnalysis.entities.length > 0 && (
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] text-neutral-400 block font-medium">Extracted Domain Entities:</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {message.nluAnalysis.entities.map((ent, idx) => (
+                          <span
+                            key={idx}
+                            className="px-2 py-0.5 rounded-md bg-neutral-900 border border-neutral-700/80 text-[10.5px] text-amber-300 font-mono flex items-center gap-1"
+                          >
+                            <Tag className="w-2.5 h-2.5 text-neutral-500" />
+                            <span>{ent.name}</span>
+                            <span className="text-neutral-500 text-[9px]">({ent.category})</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {message.nluAnalysis.detectedIdioms && message.nluAnalysis.detectedIdioms.length > 0 && (
+                    <div className="space-y-1 pt-1.5 border-t border-neutral-800/80">
+                      <span className="text-[11px] text-neutral-400 block font-medium">Resolved Idioms &amp; Metaphors:</span>
+                      {message.nluAnalysis.detectedIdioms.map((idm, idx) => (
+                        <div key={idx} className="text-[11px] text-neutral-300 flex items-start gap-1.5">
+                          <span className="text-amber-400 font-semibold">"{idm.phrase}"</span>
+                          <span className="text-neutral-500">→</span>
+                          <span className="text-neutral-300">{idm.meaning}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Text Content */}
           {message.content ? (
             <div className="text-neutral-100 leading-relaxed select-text">
               {(() => {
                 const { hasTrace, traceContent, finalContent, isStreamingTrace } = extractCognitiveTrace(message.content);
+                const displayContent = finalContent || (!message.isStreaming && traceContent ? traceContent : !hasTrace ? message.content : '');
                 return (
                   <div className="space-y-3">
                     {hasTrace && (
@@ -440,9 +520,9 @@ export const MessageItem = memo(function MessageItem({
                         defaultExpanded={true}
                       />
                     )}
-                    {finalContent ? (
-                      <MarkdownRenderer content={finalContent} />
-                    ) : message.isStreaming && hasTrace ? null : !hasTrace ? (
+                    {displayContent ? (
+                      <MarkdownRenderer content={displayContent} />
+                    ) : !message.isStreaming ? (
                       <MarkdownRenderer content={message.content} />
                     ) : null}
                   </div>
@@ -454,11 +534,25 @@ export const MessageItem = memo(function MessageItem({
               <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
               <span>Thinking...</span>
             </div>
+          ) : !message.error ? (
+            <div className="text-neutral-400 text-sm italic py-1">
+              Thinking through response...
+            </div>
           ) : null}
 
           {/* Streaming active cursor */}
           {message.isStreaming && message.content && (
             <span className="inline-block w-1.5 h-4 ml-1 bg-amber-400 animate-pulse align-middle" />
+          )}
+
+          {/* Real-time Weather Card */}
+          {message.weatherData && (
+            <WeatherCard weather={message.weatherData} />
+          )}
+
+          {/* Real-time News Headlines Deck */}
+          {message.newsData && (
+            <NewsCard news={message.newsData} />
           )}
 
           {/* Synthesized Knowledge Base Sources (Wikipedia & Developer Docs) */}
@@ -639,6 +733,7 @@ export const MessageItem = memo(function MessageItem({
               model={message.modelVersion || 'bolex-turbo'}
               userPromptSnippet={userPromptSnippet}
               assistantResponseSnippet={message.content.slice(0, 300)}
+              onOpenMemoryModal={onOpenMemoryModal}
             />
           )}
         </div>

@@ -38,7 +38,8 @@ import {
   Share2,
   Trophy,
   PanelLeft,
-  PanelLeftClose
+  PanelLeftClose,
+  Calculator
 } from 'lucide-react';
 import { ChatSession, ChatFolder } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -79,6 +80,7 @@ interface SidebarProps {
   isFounder?: boolean;
   onOpenShare?: () => void;
   onOpenGiveaways?: () => void;
+  onOpenVisualMath?: () => void;
 
   // Folder Organization
   folders: ChatFolder[];
@@ -118,6 +120,7 @@ export function Sidebar({
   isFounder = false,
   onOpenShare,
   onOpenGiveaways,
+  onOpenVisualMath,
   folders,
   onCreateFolder,
   onRenameFolder,
@@ -1232,6 +1235,25 @@ export function Sidebar({
                         <span className="truncate text-neutral-200 group-hover:text-white font-medium">Memory Vault</span>
                       </div>
                       <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 font-mono shrink-0">Vault</span>
+                    </button>
+                  )}
+
+                  {/* Visual Math Solver (OCR & Graph Analysis) */}
+                  {onOpenVisualMath && (
+                    <button
+                      id="sidebar-visual-math-btn"
+                      type="button"
+                      onClick={() => {
+                        onOpenVisualMath();
+                        onClose();
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-900/70 hover:bg-neutral-850 text-left transition-colors flex items-center justify-between group cursor-pointer text-xs"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Calculator className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <span className="truncate text-neutral-200 group-hover:text-white font-medium">Visual Math Solver</span>
+                      </div>
+                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 font-mono shrink-0">OCR</span>
                     </button>
                   )}
 

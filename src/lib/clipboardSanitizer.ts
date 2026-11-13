@@ -41,7 +41,7 @@ export function sanitizeAntiCopyText(text: string): SanitizeResult {
     };
   }
 
-  let cleaned = text;
+  let cleaned = typeof text === 'string' ? text.normalize('NFKC') : '';
   let removedCount = 0;
 
   for (const pattern of ANTI_COPY_PATTERNS) {

@@ -55,10 +55,11 @@ const BOLEX_STARTER_CARDS = [
 ];
 
 const QUICK_CHIPS = [
+  { label: '🌤️ Weather in London', prompt: "What's the weather in London?" },
+  { label: '📰 Latest Tech News', prompt: 'What are the latest tech news headlines?' },
+  { label: '🧠 AI Memory & Learnings', prompt: 'What have you learned about my preferences and context so far?' },
   { label: '⚡ Refactor & clean code', prompt: 'Refactor this code to eliminate code smells, improve TypeScript typing, and optimize performance:' },
   { label: '🏛️ System architecture blueprint', prompt: 'Design a scalable system architecture, database schema, and API contract for:' },
-  { label: '📝 Executive technical summary', prompt: 'Summarize the core technical findings, trade-offs, and critical decisions from this specification:' },
-  { label: '🌐 Translate technical doc', prompt: 'Translate this technical documentation into Spanish and Japanese while preserving code syntax:' },
 ];
 
 export function EmptyState({

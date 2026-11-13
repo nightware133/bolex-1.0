@@ -56,7 +56,7 @@
           </button>
 
           <!-- Open Full App Link -->
-          <a id="openFullAppBtn" class="icon-btn" target="_blank" href="https://ais-pre-cge2tjdimpisaqembh3jzh-693311015224.us-west2.run.app" title="Open Bolex Full Workspace">
+          <a id="openFullAppBtn" class="icon-btn" target="_blank" href="https://ais-dev-cge2tjdimpisaqembh3jzh-693311015224.us-west2.run.app" title="Open Bolex Full Workspace">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
               <polyline points="15 3 21 3 21 9"></polyline>
@@ -75,13 +75,24 @@
         <div class="settings-body">
           <label class="setting-label">
             <span>Backend Server Host URL:</span>
-            <input type="text" id="backendHostInput" placeholder="https://ais-pre-cge2tjdimpisaqembh3jzh-693311015224.us-west2.run.app" />
+            <input type="text" id="backendHostInput" placeholder="https://ais-dev-cge2tjdimpisaqembh3jzh-693311015224.us-west2.run.app" />
           </label>
           <div class="settings-actions">
+            <button id="autoDetectHostBtn" class="btn-primary" title="Automatically scan and connect to active server">⚡ Auto-Detect Server</button>
             <button id="testConnectionBtn" class="btn-secondary">Test Connection</button>
-            <button id="saveHostBtn" class="btn-primary">Save Host</button>
+            <button id="saveHostBtn" class="btn-secondary">Save Host</button>
           </div>
           <div id="connectionFeedback" class="connection-feedback"></div>
+
+          <label class="setting-label mt-2">
+            <span>Direct Gemini API Key (Optional Standalone):</span>
+            <input type="password" id="geminiApiKeyInput" placeholder="AIzaSy... (runs anywhere without server)" autocomplete="off" />
+          </label>
+          <div class="settings-actions mt-1">
+            <button id="saveApiKeyBtn" class="btn-secondary">Save API Key</button>
+            <button id="clearApiKeyBtn" class="btn-secondary">Clear</button>
+          </div>
+          <div id="apiKeyFeedback" class="connection-feedback" style="font-size: 10.5px;"></div>
 
           <label class="setting-label mt-2">
             <span>AI Model Architecture Version:</span>

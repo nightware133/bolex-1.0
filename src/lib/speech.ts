@@ -13,7 +13,15 @@ export interface SpeechVoiceOption {
 export function cleanTextForSpeech(text: string): string {
   if (!text) return '';
 
-  return text
+  let sanitized = text
+    .replace(/<thought>[\s\S]*?<\/thought>/gi, '')
+    .replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, '');
+
+  if (!sanitized.trim()) {
+    sanitized = text;
+  }
+
+  return sanitized
     // Replace code blocks with descriptive text
     .replace(/```[a-z0-9_-]*\n([\s\S]*?)```/gi, ' [Code omitted for listening] ')
     .replace(/`([^`]+)`/g, '$1')

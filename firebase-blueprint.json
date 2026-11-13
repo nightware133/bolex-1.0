@@ -118,6 +118,122 @@
         }
       },
       "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "userPreferences": {
+      "title": "User Preferences",
+      "description": "Personalized AI settings including units, response style, default city, and favorite topics.",
+      "type": "object",
+      "properties": {
+        "temperatureUnit": {
+          "type": "string",
+          "enum": ["celsius", "fahrenheit"],
+          "description": "Preferred temperature unit for weather reports."
+        },
+        "responseStyle": {
+          "type": "string",
+          "enum": ["balanced", "concise", "detailed", "technical"],
+          "description": "Preferred conversational style and verbosity."
+        },
+        "defaultCity": {
+          "type": "string",
+          "description": "Default city for weather forecasts.",
+          "maxLength": 100
+        },
+        "codeLanguage": {
+          "type": "string",
+          "description": "Preferred programming language for code snippets.",
+          "maxLength": 50
+        },
+        "customDirectives": {
+          "type": "string",
+          "description": "Custom prompt directives applied to sessions.",
+          "maxLength": 1000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO timestamp when preferences were updated."
+        }
+      },
+      "required": ["temperatureUnit", "responseStyle", "updatedAt"]
+    },
+    "userMemory": {
+      "title": "User Memory",
+      "description": "Learned facts, user context, and preferences extracted from interactions and feedback.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the memory.",
+          "maxLength": 128
+        },
+        "category": {
+          "type": "string",
+          "enum": ["preference", "fact", "work_context", "communication_style", "interest"],
+          "description": "Categorization of the learned memory."
+        },
+        "content": {
+          "type": "string",
+          "description": "Extracted factual knowledge or preference instruction.",
+          "maxLength": 1000
+        },
+        "source": {
+          "type": "string",
+          "enum": ["explicit_input", "feedback_learning", "interaction_extraction"],
+          "description": "Source origin of this memory."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this memory is currently applied to prompt context."
+        },
+        "confidence": {
+          "type": "number",
+          "description": "Confidence score from 0 to 1."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when memory was recorded."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when memory was updated."
+        }
+      },
+      "required": ["id", "category", "content", "source", "active", "createdAt", "updatedAt"]
+    },
+    "userFeedback": {
+      "title": "User Feedback",
+      "description": "Explicit user ratings and feedback on assistant responses.",
+      "type": "object",
+      "properties": {
+        "messageId": {
+          "type": "string",
+          "description": "ID of the message being evaluated.",
+          "maxLength": 128
+        },
+        "rating": {
+          "type": "number",
+          "description": "Star rating from 1 to 5."
+        },
+        "comment": {
+          "type": "string",
+          "description": "Optional user feedback note.",
+          "maxLength": 1000
+        },
+        "learnedTakeaway": {
+          "type": "string",
+          "description": "Extracted rule learned from this feedback.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO timestamp when feedback was recorded."
+        }
+      },
+      "required": ["messageId", "rating", "createdAt"]
     }
   },
   "firestore": {
@@ -128,6 +244,18 @@
     "/publicProfiles/{userId}": {
       "schema": "publicProfile",
       "description": "Stores publicly searchable user accounts in Bolex. No bots or fake accounts. Readable by signed-in users, writable only by the authenticated account owner."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": "userPreferences",
+      "description": "Stores user AI preferences (units, style, city). Only readable and writable by owner."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": "userMemory",
+      "description": "Stores learned facts and memories for personalizing AI responses. Only accessible by owner."
+    },
+    "/users/{userId}/feedback/{feedbackId}": {
+      "schema": "userFeedback",
+      "description": "Stores explicit user response feedback to continuously train the assistant. Only accessible by owner."
     }
   }
 }

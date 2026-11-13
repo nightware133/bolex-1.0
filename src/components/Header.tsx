@@ -7,6 +7,7 @@ import {
   PanelLeftClose,
   Globe, 
   BrainCircuit,
+  Brain,
   Headphones,
   Sun,
   Moon,
@@ -23,7 +24,8 @@ import {
   Lock,
   Crown,
   BookOpen,
-  Cpu
+  Cpu,
+  Calculator
 } from 'lucide-react';
 import { PersonaRole } from '../types';
 import { AI_MODELS } from '../constants';
@@ -41,6 +43,8 @@ interface HeaderProps {
   onOpenMap: () => void;
   onOpenPeopleSearch: () => void;
   onOpenAnchors?: () => void;
+  onOpenMemory?: () => void;
+  activeMemoriesCount?: number;
   activeAnchorsCount?: number;
   enableCognitiveTrace?: boolean;
   onToggleCognitiveTrace?: () => void;
@@ -60,6 +64,7 @@ interface HeaderProps {
   onOpenShare?: () => void;
   onOpenKnowledgeBase?: () => void;
   onOpenColab?: () => void;
+  onOpenVisualMath?: () => void;
   onOpenGiveaways?: () => void;
   activeGiveawaysCount?: number;
   hasMessages: boolean;
@@ -79,6 +84,8 @@ export function Header({
   onOpenMap,
   onOpenPeopleSearch,
   onOpenAnchors,
+  onOpenMemory,
+  activeMemoriesCount = 0,
   enableCognitiveTrace = true,
   onToggleCognitiveTrace,
   enableQuantumReasoning = false,
@@ -95,6 +102,7 @@ export function Header({
   onOpenShare,
   onOpenKnowledgeBase,
   onOpenColab,
+  onOpenVisualMath,
   isBackendConnected,
   selectedModelVersion = 'bolex-3.8',
   onSelectModelVersion,
@@ -342,6 +350,25 @@ export function Header({
           </button>
         )}
 
+        {/* AI Memory & Personalization Button */}
+        {onOpenMemory && (
+          <button
+            id="header-memory-btn"
+            type="button"
+            onClick={onOpenMemory}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-neutral-200 hover:text-white bg-neutral-800 hover:bg-neutral-750 border border-neutral-700/60 transition-colors cursor-pointer"
+            title="Open AI Memory & Personalization Manager"
+          >
+            <Brain className="w-3.5 h-3.5 text-purple-400" />
+            <span className="hidden sm:inline">Memory</span>
+            {activeMemoriesCount > 0 && (
+              <span className="rounded-full bg-purple-500/20 text-purple-300 px-1.5 py-0.2 text-[10px] font-bold border border-purple-500/30">
+                {activeMemoriesCount}
+              </span>
+            )}
+          </button>
+        )}
+
         {/* Knowledge Base & NLU Button */}
         {onOpenKnowledgeBase && (
           <button
@@ -353,6 +380,20 @@ export function Header({
           >
             <BookOpen className="w-3.5 h-3.5 text-amber-400" />
             <span className="hidden md:inline">Knowledge &amp; NLU</span>
+          </button>
+        )}
+
+        {/* Visual Math & Chart OCR Solver Button */}
+        {onOpenVisualMath && (
+          <button
+            id="header-visual-math-btn"
+            type="button"
+            onClick={onOpenVisualMath}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-neutral-200 hover:text-white bg-neutral-800 hover:bg-neutral-750 border border-neutral-700/60 transition-colors cursor-pointer"
+            title="Open Visual Math & Chart OCR Solver"
+          >
+            <Calculator className="w-3.5 h-3.5 text-amber-400" />
+            <span className="hidden md:inline">Visual Math</span>
           </button>
         )}
 

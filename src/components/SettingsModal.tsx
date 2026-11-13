@@ -24,7 +24,8 @@ import {
   Lock,
   BarChart3,
   Star,
-  ClipboardPaste
+  ClipboardPaste,
+  ArrowDownToLine
 } from 'lucide-react';
 import { speechManager } from '../lib/speechManager';
 import { ChatSession } from '../types';
@@ -50,6 +51,10 @@ interface SettingsModalProps {
   selectedModelVersion?: string;
   onSelectModelVersion?: (modelId: string) => void;
   onOpenBolexPlus?: () => void;
+  showPerformanceMonitor: boolean;
+  onTogglePerformanceMonitor: (val: boolean) => void;
+  isAutoScrollLocked?: boolean;
+  onToggleAutoScroll?: () => void;
 }
 
 export function SettingsModal({
@@ -68,6 +73,10 @@ export function SettingsModal({
   selectedModelVersion = 'bolex-3.8',
   onSelectModelVersion,
   onOpenBolexPlus,
+  showPerformanceMonitor,
+  onTogglePerformanceMonitor,
+  isAutoScrollLocked = true,
+  onToggleAutoScroll,
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<'appearance' | 'analytics' | 'feedback' | 'voice' | 'model'>('appearance');
   const [localTemp, setLocalTemp] = useState(temperature);
@@ -100,11 +109,13 @@ export function SettingsModal({
   };
 
   useEffect(() => {
+    if (!isOpen) return;
     setLocalTemp(temperature);
     setLocalPrompt(customSystemPrompt);
-  }, [temperature, customSystemPrompt]);
+  }, [isOpen, temperature, customSystemPrompt]);
 
   useEffect(() => {
+    if (!isOpen) return;
     const unsub = speechManager.subscribe((st) => setSpeechState(st));
     
     // Load voices
@@ -126,7 +137,7 @@ export function SettingsModal({
         window.speechSynthesis.onvoiceschanged = null;
       }
     };
-  }, []);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -442,6 +453,71 @@ export function SettingsModal({
                     <span
                       className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
                         pasteOnFocusEnabled ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {/* Performance Monitor Toggle Control Card */}
+                <div className="p-3 rounded-xl bg-neutral-900 border border-neutral-800/80 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-xs text-white flex items-center gap-1.5">
+                      <span>Real-time Performance Overlay</span>
+                      {showPerformanceMonitor ? (
+                        <span className="text-[10px] text-emerald-400 font-normal">(Active)</span>
+                      ) : (
+                        <span className="text-[10px] text-neutral-500 font-normal">(Disabled)</span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-neutral-400 mt-0.5">
+                      Shows memory usage and API latency in real-time
+                    </div>
+                  </div>
+
+                  <button
+                    id="toggle-performance-monitor-setting-btn"
+                    type="button"
+                    onClick={() => onTogglePerformanceMonitor(!showPerformanceMonitor)}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                      showPerformanceMonitor ? 'bg-emerald-500' : 'bg-neutral-750'
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                        showPerformanceMonitor ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {/* Auto-Scroll to Bottom Lock Toggle Card */}
+                <div className="p-3 rounded-xl bg-neutral-900 border border-neutral-800/80 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-xs text-white flex items-center gap-1.5">
+                      <ArrowDownToLine className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Lock Scroll to Bottom (Streaming)</span>
+                      {isAutoScrollLocked ? (
+                        <span className="text-[10px] text-amber-400 font-normal">(Locked to Bottom)</span>
+                      ) : (
+                        <span className="text-[10px] text-neutral-400 font-normal">(Free Scrolling)</span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-neutral-400 mt-0.5">
+                      Permanently locks view to latest tokens during long responses. Also toggleable in ChatInput toolbar.
+                    </div>
+                  </div>
+
+                  <button
+                    id="toggle-autoscroll-locked-setting-btn"
+                    type="button"
+                    onClick={onToggleAutoScroll}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                      isAutoScrollLocked ? 'bg-amber-500' : 'bg-neutral-750'
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                        isAutoScrollLocked ? 'translate-x-5' : 'translate-x-0'
                       }`}
                     />
                   </button>

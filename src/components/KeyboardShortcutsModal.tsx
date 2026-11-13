@@ -20,7 +20,8 @@ import {
   Share2,
   Zap,
   BookOpen,
-  Cpu
+  Cpu,
+  ArrowDownToLine
 } from 'lucide-react';
 
 interface ShortcutItem {
@@ -73,6 +74,14 @@ const SHORTCUTS: ShortcutItem[] = [
     description: 'Show this keyboard productivity cheat sheet',
     keys: ['?'],
     icon: Keyboard,
+  },
+  {
+    id: 'toggle-autoscroll-lock',
+    category: 'chat',
+    title: 'Toggle Auto-Scroll Lock',
+    description: 'Permanently lock or unlock viewport scroll-to-bottom behavior during long streaming responses',
+    keys: ['⌘/Ctrl', 'Shift', 'L'],
+    icon: ArrowDownToLine,
   },
   {
     id: 'close-modal',
