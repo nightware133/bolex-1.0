@@ -21,7 +21,8 @@ import {
   Zap,
   BookOpen,
   Cpu,
-  ArrowDownToLine
+  ArrowDownToLine,
+  History
 } from 'lucide-react';
 
 interface ShortcutItem {
@@ -220,8 +221,16 @@ const SHORTCUTS: ShortcutItem[] = [
     category: 'general',
     title: 'Real App Link & QR Code',
     description: 'View the live web address and share with friends',
-    keys: ['⌘/Ctrl', 'Shift', 'L'],
+    keys: ['⌘/Ctrl', 'Shift', 'H'],
     icon: Share2,
+  },
+  {
+    id: 'open-update-history',
+    category: 'general',
+    title: 'Update History & Release Chart',
+    description: 'Inspect changelog since launch (v1.0.0) & log new updates onto the chart',
+    keys: ['⌘/Ctrl', 'Shift', 'Y'],
+    icon: History,
   },
   {
     id: 'open-founder-console',

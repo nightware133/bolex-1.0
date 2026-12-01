@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { 
   X, 
   Sparkles, 
@@ -39,9 +39,14 @@ export function BolexPlusModal({ isOpen, onClose, onOpenCheckout }: BolexPlusMod
   const [isPlayingDemo, setIsPlayingDemo] = useState(false);
   const [demoSpeed, setDemoSpeed] = useState(1.0);
   const [activeTab, setActiveTab] = useState<'tiers' | 'matrix'>('tiers');
+  const speechTestIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     return () => {
+      if (speechTestIntervalRef.current) {
+        clearInterval(speechTestIntervalRef.current);
+        speechTestIntervalRef.current = null;
+      }
       if (isPlayingDemo) {
         speechManager.stop();
       }
@@ -92,6 +97,11 @@ export function BolexPlusModal({ isOpen, onClose, onOpenCheckout }: BolexPlusMod
   };
 
   const handleTestSpeech = () => {
+    if (speechTestIntervalRef.current) {
+      clearInterval(speechTestIntervalRef.current);
+      speechTestIntervalRef.current = null;
+    }
+
     if (isPlayingDemo) {
       speechManager.stop();
       setIsPlayingDemo(false);
@@ -107,11 +117,14 @@ export function BolexPlusModal({ isOpen, onClose, onOpenCheckout }: BolexPlusMod
     setIsPlayingDemo(true);
     speechManager.speak('tier-voice-test', demoText, demoSpeed);
 
-    const checkInterval = setInterval(() => {
+    speechTestIntervalRef.current = setInterval(() => {
       const state = speechManager.getState();
       if (state.status === 'idle') {
         setIsPlayingDemo(false);
-        clearInterval(checkInterval);
+        if (speechTestIntervalRef.current) {
+          clearInterval(speechTestIntervalRef.current);
+          speechTestIntervalRef.current = null;
+        }
       }
     }, 300);
   };

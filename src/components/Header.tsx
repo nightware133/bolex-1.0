@@ -25,19 +25,23 @@ import {
   Crown,
   BookOpen,
   Cpu,
-  Calculator
+  Calculator,
+  Type,
+  History
 } from 'lucide-react';
 import { PersonaRole } from '../types';
 import { AI_MODELS } from '../constants';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { speechManager } from '../lib/speechManager';
+import { CURRENT_APP_VERSION } from '../lib/updateHistory';
 
 interface HeaderProps {
   currentRole: PersonaRole;
   isSidebarOpen?: boolean;
   onOpenRoles: () => void;
   onOpenSettings: () => void;
+  onOpenFontSettings?: () => void;
   onOpenExtension: () => void;
   onOpenBolexPlus?: () => void;
   onOpenMap: () => void;
@@ -72,6 +76,7 @@ interface HeaderProps {
   sessionTokens?: number;
   selectedModelVersion?: string;
   onSelectModelVersion?: (modelId: string) => void;
+  onOpenUpdateHistory?: () => void;
 }
 
 export function Header({
@@ -79,6 +84,7 @@ export function Header({
   isSidebarOpen = true,
   onOpenRoles,
   onOpenSettings,
+  onOpenFontSettings,
   onOpenExtension,
   onOpenBolexPlus,
   onOpenMap,
@@ -106,6 +112,7 @@ export function Header({
   isBackendConnected,
   selectedModelVersion = 'bolex-3.8',
   onSelectModelVersion,
+  onOpenUpdateHistory,
 }: HeaderProps) {
   const { user, profile, effectiveTier, isTrialActive } = useAuth();
   const isFreeTier = effectiveTier === 'free' && !isTrialActive;
@@ -336,6 +343,33 @@ export function Header({
           <Headphones className="w-4 h-4" />
         </button>
 
+        {/* Fonts & Chat Bubbles Quick Button */}
+        {onOpenFontSettings && (
+          <button
+            id="header-font-settings-btn"
+            type="button"
+            onClick={onOpenFontSettings}
+            className="p-2 rounded-full text-xs text-neutral-400 hover:text-amber-300 hover:bg-neutral-800 transition-colors cursor-pointer"
+            title="Fonts & Chat Bubble Colors"
+          >
+            <Type className="w-4 h-4" />
+          </button>
+        )}
+
+        {/* Update History & Release Chart Button */}
+        {onOpenUpdateHistory && (
+          <button
+            id="header-update-history-btn"
+            type="button"
+            onClick={onOpenUpdateHistory}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-neutral-300 hover:text-amber-300 hover:bg-neutral-800 transition-colors cursor-pointer"
+            title={`Update History & Release Chart (${CURRENT_APP_VERSION}) — Ctrl/Cmd+Shift+Y`}
+          >
+            <History className="w-4 h-4 text-amber-400" />
+            <span className="hidden xl:inline font-mono text-[11px]">{CURRENT_APP_VERSION}</span>
+          </button>
+        )}
+
         {/* Share Button */}
         {onOpenShare && (
           <button
@@ -473,6 +507,20 @@ export function Header({
                 </button>
               )}
 
+              {onOpenFontSettings && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenFontSettings();
+                    setIsProfileMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-neutral-800 text-neutral-200 transition-colors flex items-center gap-2"
+                >
+                  <Type className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Fonts &amp; Chat Bubbles</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
@@ -510,6 +558,23 @@ export function Header({
                 </span>
                 <span className="text-[11px] text-neutral-400 capitalize">{resolvedTheme}</span>
               </button>
+
+              {onOpenUpdateHistory && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenUpdateHistory();
+                    setIsProfileMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-neutral-800 text-neutral-200 transition-colors flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2">
+                    <History className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Update History &amp; Chart</span>
+                  </span>
+                  <span className="text-[10px] font-mono text-amber-400">{CURRENT_APP_VERSION}</span>
+                </button>
+              )}
 
               {onOpenShortcuts && (
                 <button

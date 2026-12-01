@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { 
   X, 
   CheckCircle2, 
@@ -25,15 +25,25 @@ import {
   BarChart3,
   Star,
   ClipboardPaste,
-  ArrowDownToLine
+  ArrowDownToLine,
+  Type,
+  RotateCcw,
+  History
 } from 'lucide-react';
 import { speechManager } from '../lib/speechManager';
 import { ChatSession } from '../types';
 import { AI_MODELS } from '../constants';
 import { TokenUsageAnalytics } from './TokenUsageAnalytics';
 import { FeedbackAnalyticsTab } from './FeedbackAnalyticsTab';
-import { useTheme } from '../context/ThemeContext';
+import {
+  useTheme,
+  FONT_OPTIONS,
+  BUBBLE_COLOR_PRESETS,
+  DEFAULT_BUBBLE_APPEARANCE,
+} from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+
+export type SettingsTab = 'appearance' | 'fonts' | 'analytics' | 'feedback' | 'voice' | 'model';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -55,6 +65,8 @@ interface SettingsModalProps {
   onTogglePerformanceMonitor: (val: boolean) => void;
   isAutoScrollLocked?: boolean;
   onToggleAutoScroll?: () => void;
+  initialTab?: SettingsTab;
+  onOpenUpdateHistory?: () => void;
 }
 
 export function SettingsModal({
@@ -77,8 +89,10 @@ export function SettingsModal({
   onTogglePerformanceMonitor,
   isAutoScrollLocked = true,
   onToggleAutoScroll,
+  initialTab = 'appearance',
+  onOpenUpdateHistory,
 }: SettingsModalProps) {
-  const [activeTab, setActiveTab] = useState<'appearance' | 'analytics' | 'feedback' | 'voice' | 'model'>('appearance');
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const [localTemp, setLocalTemp] = useState(temperature);
   const { effectiveTier, isTrialActive } = useAuth();
   const isFreeTier = effectiveTier === 'free' && !isTrialActive;
@@ -86,8 +100,17 @@ export function SettingsModal({
   const [speechState, setSpeechState] = useState(() => speechManager.getState());
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [isTestingSpeech, setIsTestingSpeech] = useState(false);
+  const speechTestIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const { themeMode, resolvedTheme, setThemeMode, systemPreference } = useTheme();
+  const {
+    themeMode,
+    resolvedTheme,
+    setThemeMode,
+    systemPreference,
+    bubbleAppearance,
+    updateBubbleAppearance,
+    resetBubbleAppearance,
+  } = useTheme();
 
   const [pasteOnFocusEnabled, setPasteOnFocusEnabled] = useState<boolean>(() => {
     try {
@@ -112,7 +135,8 @@ export function SettingsModal({
     if (!isOpen) return;
     setLocalTemp(temperature);
     setLocalPrompt(customSystemPrompt);
-  }, [isOpen, temperature, customSystemPrompt]);
+    setActiveTab(initialTab);
+  }, [isOpen, temperature, customSystemPrompt, initialTab]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -133,6 +157,10 @@ export function SettingsModal({
 
     return () => {
       unsub();
+      if (speechTestIntervalRef.current) {
+        clearInterval(speechTestIntervalRef.current);
+        speechTestIntervalRef.current = null;
+      }
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.onvoiceschanged = null;
       }
@@ -148,6 +176,11 @@ export function SettingsModal({
   };
 
   const handleTestSpeech = () => {
+    if (speechTestIntervalRef.current) {
+      clearInterval(speechTestIntervalRef.current);
+      speechTestIntervalRef.current = null;
+    }
+
     if (isTestingSpeech) {
       speechManager.stop();
       setIsTestingSpeech(false);
@@ -160,11 +193,14 @@ export function SettingsModal({
       `Bolex Web Speech audio engine test. Speech rate is set to ${speechState.rate}x.`
     );
 
-    const check = setInterval(() => {
+    speechTestIntervalRef.current = setInterval(() => {
       const current = speechManager.getState();
       if (current.status === 'idle') {
         setIsTestingSpeech(false);
-        clearInterval(check);
+        if (speechTestIntervalRef.current) {
+          clearInterval(speechTestIntervalRef.current);
+          speechTestIntervalRef.current = null;
+        }
       }
     }, 300);
   };
@@ -204,6 +240,23 @@ export function SettingsModal({
             <span>Theme &amp; Appearance</span>
             <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300 font-mono capitalize">
               {themeMode === 'system' ? 'Auto OS' : themeMode}
+            </span>
+          </button>
+
+          <button
+            id="tab-fonts-bubbles-btn"
+            type="button"
+            onClick={() => setActiveTab('fonts')}
+            className={`pb-2.5 px-3 text-xs font-medium border-b-2 flex items-center gap-2 transition-all shrink-0 cursor-pointer ${
+              activeTab === 'fonts'
+                ? 'border-amber-500 text-amber-300 font-semibold'
+                : 'border-transparent text-neutral-400 hover:text-neutral-200 hover:border-neutral-700'
+            }`}
+          >
+            <Type className="w-3.5 h-3.5 text-amber-400" />
+            <span>Fonts &amp; Bubbles</span>
+            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-neutral-800 text-neutral-300 font-mono">
+              {bubbleAppearance.fontSize}px
             </span>
           </button>
 
@@ -521,6 +574,360 @@ export function SettingsModal({
                       }`}
                     />
                   </button>
+                </div>
+              </div>
+
+              {/* Shortcut card to Fonts & Bubbles customization */}
+              <div className="p-4 rounded-xl bg-neutral-950 border border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 text-xs font-bold text-white">
+                    <Type className="w-4 h-4 text-amber-400" />
+                    <span>Typography &amp; Chat Bubble Colors</span>
+                  </div>
+                  <p className="text-[11px] text-neutral-400">
+                    Current: {FONT_OPTIONS.find((f) => f.value === bubbleAppearance.fontFamily)?.label || 'Custom Font'} · {bubbleAppearance.fontSize}px · Weight {bubbleAppearance.fontWeight}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('fonts')}
+                  className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold transition-colors cursor-pointer shrink-0"
+                >
+                  Customize Fonts &amp; Bubbles
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: FONTS & CHAT BUBBLES */}
+          {activeTab === 'fonts' && (
+            <div className="space-y-4">
+              {/* Live Bubble & Typography Preview */}
+              <div className="p-4 rounded-xl bg-neutral-950 border border-neutral-800 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-white">
+                    <Type className="w-4 h-4 text-amber-400" />
+                    <span>Live Chat Preview</span>
+                  </div>
+                  <button
+                    id="reset-bubble-appearance-btn"
+                    type="button"
+                    onClick={resetBubbleAppearance}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white text-[11px] font-medium transition-colors cursor-pointer"
+                    title="Reset font & bubble colors to defaults"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Reset Defaults</span>
+                  </button>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-neutral-900/70 border border-neutral-800/80 space-y-3">
+                  <div className="flex justify-end">
+                    <div className="max-w-[82%] rounded-2xl px-4 py-2.5 chat-bubble-right border border-black/10 shadow-xs leading-relaxed">
+                      Can you summarize how custom CSS variables work in this workspace?
+                    </div>
+                  </div>
+                  <div className="flex justify-start">
+                    <div className="max-w-[88%] rounded-2xl px-4 py-2.5 chat-bubble-left border border-white/5 shadow-xs leading-relaxed">
+                      Sure! Typography and bubble colors sync directly to <code className="px-1 py-0.5 rounded bg-neutral-900/80 text-amber-300 font-mono text-[0.85em]">:root</code> variables and save automatically.
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Font Family Selector */}
+              <div className="p-4 rounded-xl bg-neutral-950 border border-neutral-800 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs sm:text-sm font-bold text-white">Font Family</div>
+                    <p className="text-[11px] text-neutral-400 mt-0.5">
+                      Choose a typeface for chat messages, or enter a custom CSS font stack.
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-mono text-amber-300 px-2 py-0.5 rounded bg-neutral-900 border border-neutral-800 shrink-0">
+                    {FONT_OPTIONS.find((f) => f.value === bubbleAppearance.fontFamily)?.label || 'Custom'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {FONT_OPTIONS.map((font) => {
+                    const isSelected = bubbleAppearance.fontFamily === font.value;
+                    return (
+                      <button
+                        key={font.id}
+                        id={`font-option-${font.id}-btn`}
+                        type="button"
+                        onClick={() => updateBubbleAppearance({ fontFamily: font.value })}
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
+                          isSelected
+                            ? 'bg-amber-500/15 border-amber-500/80 ring-1 ring-amber-500/30 text-white'
+                            : 'bg-neutral-900/80 border-neutral-800 text-neutral-300 hover:border-neutral-700 hover:bg-neutral-900'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className={`text-sm font-semibold text-white truncate ${font.previewClass}`}>
+                            {font.label}
+                          </span>
+                          <span className="text-[9.5px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-neutral-800 text-neutral-400 border border-neutral-700 shrink-0">
+                            {font.category}
+                          </span>
+                        </div>
+                        <div className={`text-[11px] text-neutral-400 truncate ${font.previewClass}`}>
+                          {font.sample}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Custom CSS Font Stack Input */}
+                <div className="pt-1 space-y-1.5">
+                  <label htmlFor="custom-font-family-input" className="text-[11px] font-medium text-neutral-300 block">
+                    Custom CSS <code className="text-amber-300 font-mono">--bubble-font-family</code> Stack
+                  </label>
+                  <input
+                    id="custom-font-family-input"
+                    type="text"
+                    value={bubbleAppearance.fontFamily}
+                    onChange={(e) => updateBubbleAppearance({ fontFamily: e.target.value })}
+                    placeholder="'Inter', system-ui, sans-serif"
+                    className="w-full px-3 py-2 rounded-lg bg-neutral-900 border border-neutral-800 text-neutral-200 text-xs font-mono focus:outline-hidden focus:border-amber-500/50"
+                  />
+                </div>
+
+                {/* Apply Font Globally Toggle */}
+                <div className="p-3 rounded-xl bg-neutral-900 border border-neutral-800/80 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-xs text-white">
+                      Apply Font Across Entire Interface
+                    </div>
+                    <div className="text-[11px] text-neutral-400 mt-0.5">
+                      Use the selected font for sidebar, headers, and menus in addition to chat bubbles.
+                    </div>
+                  </div>
+                  <button
+                    id="toggle-global-font-btn"
+                    type="button"
+                    onClick={() => updateBubbleAppearance({ applyFontGlobally: !bubbleAppearance.applyFontGlobally })}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                      bubbleAppearance.applyFontGlobally ? 'bg-amber-500' : 'bg-neutral-750'
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                        bubbleAppearance.applyFontGlobally ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {/* Font Size & Font Weight */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="p-4 rounded-xl bg-neutral-950 border border-neutral-800 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="bubble-font-size-slider" className="text-xs font-bold text-white">
+                      Font Size
+                    </label>
+                    <span className="font-mono text-xs text-amber-400 px-2 py-0.5 rounded bg-neutral-900 border border-neutral-800">
+                      {bubbleAppearance.fontSize}px
+                    </span>
+                  </div>
+                  <input
+                    id="bubble-font-size-slider"
+                    type="range"
+                    min="11"
+                    max="22"
+                    step="1"
+                    value={bubbleAppearance.fontSize}
+                    onChange={(e) => updateBubbleAppearance({ fontSize: Number(e.target.value) })}
+                    className="w-full h-1.5 bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
+                  />
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {[12, 14, 16, 18, 20].map((size) => (
+                      <button
+                        key={size}
+                        type="button"
+                        onClick={() => updateBubbleAppearance({ fontSize: size })}
+                        className={`px-2 py-1 rounded-md text-[11px] font-mono border transition-colors cursor-pointer ${
+                          bubbleAppearance.fontSize === size
+                            ? 'bg-amber-500 text-neutral-950 font-bold border-amber-400'
+                            : 'bg-neutral-900 text-neutral-300 border-neutral-800 hover:bg-neutral-800'
+                        }`}
+                      >
+                        {size}px
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl bg-neutral-950 border border-neutral-800 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-white">Font Weight</span>
+                    <span className="font-mono text-xs text-amber-400 px-2 py-0.5 rounded bg-neutral-900 border border-neutral-800">
+                      {bubbleAppearance.fontWeight}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {[
+                      { value: 300, label: 'Light' },
+                      { value: 400, label: 'Reg' },
+                      { value: 500, label: 'Med' },
+                      { value: 600, label: 'Semi' },
+                      { value: 700, label: 'Bold' },
+                    ].map((weight) => (
+                      <button
+                        key={weight.value}
+                        type="button"
+                        onClick={() => updateBubbleAppearance({ fontWeight: weight.value })}
+                        className={`py-2 px-1 rounded-lg border text-center transition-colors cursor-pointer ${
+                          bubbleAppearance.fontWeight === weight.value
+                            ? 'bg-amber-500 text-neutral-950 font-bold border-amber-400'
+                            : 'bg-neutral-900 text-neutral-300 border-neutral-800 hover:bg-neutral-800'
+                        }`}
+                      >
+                        <div className="text-[11px] font-mono leading-none">{weight.value}</div>
+                        <div className="text-[9.5px] opacity-80 mt-1">{weight.label}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Bubble Color Presets & Custom Pickers */}
+              <div className="p-4 rounded-xl bg-neutral-950 border border-neutral-800 space-y-4">
+                <div>
+                  <div className="text-xs sm:text-sm font-bold text-white">Bubble Color Presets &amp; CSS Variables</div>
+                  <p className="text-[11px] text-neutral-400 mt-0.5">
+                    Customize left assistant and right user bubble background and text colors.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {BUBBLE_COLOR_PRESETS.map((preset) => {
+                    const isActivePreset =
+                      bubbleAppearance.bubbleBgLeft.toLowerCase() === preset.bubbleBgLeft.toLowerCase() &&
+                      bubbleAppearance.bubbleTextLeft.toLowerCase() === preset.bubbleTextLeft.toLowerCase() &&
+                      bubbleAppearance.bubbleBgRight.toLowerCase() === preset.bubbleBgRight.toLowerCase() &&
+                      bubbleAppearance.bubbleTextRight.toLowerCase() === preset.bubbleTextRight.toLowerCase();
+
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() =>
+                          updateBubbleAppearance({
+                            bubbleBgLeft: preset.bubbleBgLeft,
+                            bubbleTextLeft: preset.bubbleTextLeft,
+                            bubbleBgRight: preset.bubbleBgRight,
+                            bubbleTextRight: preset.bubbleTextRight,
+                          })
+                        }
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer space-y-1 ${
+                          isActivePreset
+                            ? 'bg-amber-500/15 border-amber-500/80 ring-1 ring-amber-500/30'
+                            : 'bg-neutral-900/80 border-neutral-800 hover:border-neutral-700 hover:bg-neutral-900'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-white">{preset.name}</span>
+                          {isActivePreset && <CheckCircle2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+                        </div>
+                        <p className="text-[10.5px] text-neutral-400 leading-snug">{preset.description}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* 4 Color Pickers + Hex Inputs */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="p-3 rounded-xl bg-neutral-900 border border-neutral-800 space-y-2">
+                    <div className="text-[11px] font-semibold text-neutral-200 flex items-center justify-between">
+                      <span>Left Bubble Background</span>
+                      <code className="text-[10px] text-neutral-400 font-mono">--bubble-bg-left</code>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        aria-label="Left bubble background color picker"
+                        type="color"
+                        value={/^#[0-9a-fA-F]{6}$/.test(bubbleAppearance.bubbleBgLeft) ? bubbleAppearance.bubbleBgLeft : DEFAULT_BUBBLE_APPEARANCE.bubbleBgLeft}
+                        onChange={(e) => updateBubbleAppearance({ bubbleBgLeft: e.target.value })}
+                        className="w-9 h-8 rounded cursor-pointer bg-transparent border border-neutral-700 p-0.5 shrink-0"
+                      />
+                      <input
+                        type="text"
+                        value={bubbleAppearance.bubbleBgLeft}
+                        onChange={(e) => updateBubbleAppearance({ bubbleBgLeft: e.target.value })}
+                        className="flex-1 px-2.5 py-1.5 rounded-lg bg-neutral-950 border border-neutral-800 text-xs font-mono text-neutral-200 focus:outline-hidden focus:border-amber-500/50"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-neutral-900 border border-neutral-800 space-y-2">
+                    <div className="text-[11px] font-semibold text-neutral-200 flex items-center justify-between">
+                      <span>Left Bubble Font Color</span>
+                      <code className="text-[10px] text-neutral-400 font-mono">--bubble-text-left</code>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        aria-label="Left bubble text color picker"
+                        type="color"
+                        value={/^#[0-9a-fA-F]{6}$/.test(bubbleAppearance.bubbleTextLeft) ? bubbleAppearance.bubbleTextLeft : DEFAULT_BUBBLE_APPEARANCE.bubbleTextLeft}
+                        onChange={(e) => updateBubbleAppearance({ bubbleTextLeft: e.target.value })}
+                        className="w-9 h-8 rounded cursor-pointer bg-transparent border border-neutral-700 p-0.5 shrink-0"
+                      />
+                      <input
+                        type="text"
+                        value={bubbleAppearance.bubbleTextLeft}
+                        onChange={(e) => updateBubbleAppearance({ bubbleTextLeft: e.target.value })}
+                        className="flex-1 px-2.5 py-1.5 rounded-lg bg-neutral-950 border border-neutral-800 text-xs font-mono text-neutral-200 focus:outline-hidden focus:border-amber-500/50"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-neutral-900 border border-neutral-800 space-y-2">
+                    <div className="text-[11px] font-semibold text-neutral-200 flex items-center justify-between">
+                      <span>Right Bubble Background</span>
+                      <code className="text-[10px] text-neutral-400 font-mono">--bubble-bg-right</code>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        aria-label="Right bubble background color picker"
+                        type="color"
+                        value={/^#[0-9a-fA-F]{6}$/.test(bubbleAppearance.bubbleBgRight) ? bubbleAppearance.bubbleBgRight : DEFAULT_BUBBLE_APPEARANCE.bubbleBgRight}
+                        onChange={(e) => updateBubbleAppearance({ bubbleBgRight: e.target.value })}
+                        className="w-9 h-8 rounded cursor-pointer bg-transparent border border-neutral-700 p-0.5 shrink-0"
+                      />
+                      <input
+                        type="text"
+                        value={bubbleAppearance.bubbleBgRight}
+                        onChange={(e) => updateBubbleAppearance({ bubbleBgRight: e.target.value })}
+                        className="flex-1 px-2.5 py-1.5 rounded-lg bg-neutral-950 border border-neutral-800 text-xs font-mono text-neutral-200 focus:outline-hidden focus:border-amber-500/50"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-neutral-900 border border-neutral-800 space-y-2">
+                    <div className="text-[11px] font-semibold text-neutral-200 flex items-center justify-between">
+                      <span>Right Bubble Font Color</span>
+                      <code className="text-[10px] text-neutral-400 font-mono">--bubble-text-right</code>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        aria-label="Right bubble text color picker"
+                        type="color"
+                        value={/^#[0-9a-fA-F]{6}$/.test(bubbleAppearance.bubbleTextRight) ? bubbleAppearance.bubbleTextRight : DEFAULT_BUBBLE_APPEARANCE.bubbleTextRight}
+                        onChange={(e) => updateBubbleAppearance({ bubbleTextRight: e.target.value })}
+                        className="w-9 h-8 rounded cursor-pointer bg-transparent border border-neutral-700 p-0.5 shrink-0"
+                      />
+                      <input
+                        type="text"
+                        value={bubbleAppearance.bubbleTextRight}
+                        onChange={(e) => updateBubbleAppearance({ bubbleTextRight: e.target.value })}
+                        className="flex-1 px-2.5 py-1.5 rounded-lg bg-neutral-950 border border-neutral-800 text-xs font-mono text-neutral-200 focus:outline-hidden focus:border-amber-500/50"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -896,10 +1303,24 @@ export function SettingsModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-neutral-800 bg-neutral-900/50 flex items-center justify-between">
-          <div className="text-[11px] text-neutral-400 hidden sm:flex items-center gap-1.5">
+        <div className="px-5 py-3.5 border-t border-neutral-800 bg-neutral-900/50 flex items-center justify-between gap-2">
+          <div className="text-[11px] text-neutral-400 hidden sm:flex items-center gap-2">
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
             <span>Bolex Intelligence &amp; Analytics Dashboard</span>
+            {onOpenUpdateHistory && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenUpdateHistory();
+                }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-neutral-800 hover:bg-neutral-700 text-amber-300 border border-neutral-700 transition-colors cursor-pointer"
+                title="View Update History & Release Chart"
+              >
+                <History className="w-3 h-3" />
+                <span>Release Chart</span>
+              </button>
+            )}
           </div>
           <div className="flex items-center gap-2 ml-auto">
             <button

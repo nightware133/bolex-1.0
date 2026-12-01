@@ -2,11 +2,63 @@
 
 :root {
   color-scheme: dark;
+
+  /* Font Options */
+  --bubble-font-family: 'Inter', system-ui, sans-serif;
+  --bubble-font-size: 14px;
+  --bubble-font-weight: 400;
+
+  /* Color Options */
+  --bubble-bg-left: #1e1e2e;      /* Left Bubble Background */
+  --bubble-text-left: #cdd6f4;    /* Left Bubble Font Color */
+
+  --bubble-bg-right: #fbbf24;     /* Right Bubble Background */
+  --bubble-text-right: #0f172a;   /* Right Bubble Font Color */
 }
 
 :root.light, html.light {
   color-scheme: light;
 }
+
+/* Optional app-wide font override when enabled in Fonts & Bubbles settings */
+html[data-global-font="true"] body,
+html[data-global-font="true"] .font-sans {
+  font-family: var(--bubble-font-family) !important;
+}
+
+/* Dynamic Chat Bubble Typography & Color Classes */
+.chat-bubble-typography {
+  font-family: var(--bubble-font-family);
+  font-size: var(--bubble-font-size);
+  font-weight: var(--bubble-font-weight);
+}
+
+.chat-bubble-left {
+  background-color: var(--bubble-bg-left);
+  color: var(--bubble-text-left);
+  font-family: var(--bubble-font-family);
+  font-size: var(--bubble-font-size);
+  font-weight: var(--bubble-font-weight);
+}
+
+.chat-bubble-right {
+  background-color: var(--bubble-bg-right);
+  color: var(--bubble-text-right);
+  font-family: var(--bubble-font-family);
+  font-size: var(--bubble-font-size);
+  font-weight: var(--bubble-font-weight);
+}
+
+/* Font preview utility classes (no inline styles needed in React) */
+.font-preview-inter { font-family: 'Inter', system-ui, sans-serif; }
+.font-preview-jakarta { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+.font-preview-dm-sans { font-family: 'DM Sans', system-ui, sans-serif; }
+.font-preview-space { font-family: 'Space Grotesk', system-ui, sans-serif; }
+.font-preview-merriweather { font-family: 'Merriweather', Georgia, serif; }
+.font-preview-lora { font-family: 'Lora', Georgia, serif; }
+.font-preview-jetbrains { font-family: 'JetBrains Mono', monospace; }
+.font-preview-fira { font-family: 'Fira Code', monospace; }
+.font-preview-system { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
 
 /* Custom Scrollbars */
 ::-webkit-scrollbar {

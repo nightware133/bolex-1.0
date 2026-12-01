@@ -131,7 +131,7 @@ const markdownComponents = {
     if (!isFencedBlock) {
       return (
         <code
-          className="px-1.5 py-0.5 rounded-md bg-neutral-800 text-amber-200 font-mono text-xs border border-neutral-700/60"
+          className="px-1.5 py-0.5 rounded-md bg-neutral-900/90 text-amber-300 font-mono text-[0.86em] border border-neutral-700/60"
           {...props}
         >
           {children}
@@ -152,11 +152,11 @@ const markdownComponents = {
   ),
 
   ul: ({ children }: any) => (
-    <ul className="list-disc pl-5 my-2 space-y-1 text-neutral-200">{children}</ul>
+    <ul className="list-disc pl-5 my-2 space-y-1">{children}</ul>
   ),
 
   ol: ({ children }: any) => (
-    <ol className="list-decimal pl-5 my-2 space-y-1 text-neutral-200">{children}</ol>
+    <ol className="list-decimal pl-5 my-2 space-y-1">{children}</ol>
   ),
 
   li: ({ children }: any) => (
@@ -164,49 +164,49 @@ const markdownComponents = {
   ),
 
   h1: ({ children }: any) => (
-    <h1 className="text-xl font-bold text-white mt-4 mb-2 pb-1 border-b border-neutral-800">
+    <h1 className="text-[1.35em] font-bold mt-4 mb-2 pb-1 border-b border-current/15">
       {children}
     </h1>
   ),
 
   h2: ({ children }: any) => (
-    <h2 className="text-lg font-semibold text-white mt-3 mb-1.5">
+    <h2 className="text-[1.2em] font-semibold mt-3 mb-1.5">
       {children}
     </h2>
   ),
 
   h3: ({ children }: any) => (
-    <h3 className="text-base font-semibold text-neutral-100 mt-2.5 mb-1">
+    <h3 className="text-[1.08em] font-semibold mt-2.5 mb-1">
       {children}
     </h3>
   ),
 
   blockquote: ({ children }: any) => (
-    <blockquote className="border-l-2 border-amber-500/60 pl-3 my-2 text-neutral-300 italic">
+    <blockquote className="border-l-2 border-amber-500/60 pl-3 my-2 opacity-90 italic">
       {children}
     </blockquote>
   ),
 
   table: ({ children }: any) => (
     <div className="overflow-x-auto my-3">
-      <table className="min-w-full text-left border-collapse border border-neutral-800 text-xs sm:text-sm">
+      <table className="min-w-full text-left border-collapse border border-current/20 text-[0.9em]">
         {children}
       </table>
     </div>
   ),
 
   thead: ({ children }: any) => (
-    <thead className="bg-neutral-850 border-b border-neutral-800">{children}</thead>
+    <thead className="bg-black/15 border-b border-current/20">{children}</thead>
   ),
 
   th: ({ children }: any) => (
-    <th className="px-3 py-2 font-semibold text-neutral-300 border border-neutral-800">
+    <th className="px-3 py-2 font-semibold border border-current/20">
       {children}
     </th>
   ),
 
   td: ({ children }: any) => (
-    <td className="px-3 py-1.5 text-neutral-300 border border-neutral-800">
+    <td className="px-3 py-1.5 border border-current/20">
       {children}
     </td>
   ),
@@ -225,7 +225,7 @@ const markdownComponents = {
 
 export const MarkdownRenderer = memo(function MarkdownRenderer({ content }: MarkdownRendererProps) {
   return (
-    <div className="markdown-content text-sm sm:text-base leading-relaxed text-neutral-200 space-y-2.5 break-words">
+    <div className="markdown-content leading-relaxed space-y-2.5 break-words">
       <ReactMarkdown components={markdownComponents}>
         {content}
       </ReactMarkdown>

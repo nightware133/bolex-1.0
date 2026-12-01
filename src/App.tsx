@@ -5,7 +5,7 @@ import { MessageItem } from './components/MessageItem';
 import { ChatInput } from './components/ChatInput';
 import { EmptyState } from './components/EmptyState';
 import { RoleModal } from './components/RoleModal';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModal, SettingsTab } from './components/SettingsModal';
 import { ExtensionModal } from './components/ExtensionModal';
 import { AuthModal } from './components/AuthModal';
 import { UserProfileModal } from './components/UserProfileModal';
@@ -23,6 +23,7 @@ import { KnowledgeBaseModal } from './components/KnowledgeBaseModal';
 import { ColabStudioModal } from './components/ColabStudioModal';
 import { VisualMathSolverModal } from './components/VisualMathSolverModal';
 import { MemoryModal } from './components/MemoryModal';
+import { UpdateHistoryModal } from './components/UpdateHistoryModal';
 import { 
   getStoredPreferences, 
   getAllMemories, 
@@ -347,6 +348,7 @@ export default function App() {
   };
   const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('appearance');
   const [isExtensionModalOpen, setIsExtensionModalOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
@@ -364,6 +366,7 @@ export default function App() {
   const [isColabStudioOpen, setIsColabStudioOpen] = useState(false);
   const [isVisualMathOpen, setIsVisualMathOpen] = useState(false);
   const [isMemoryModalOpen, setIsMemoryModalOpen] = useState(false);
+  const [isUpdateHistoryOpen, setIsUpdateHistoryOpen] = useState(false);
   const [userMemories, setUserMemories] = useState<UserMemory[]>(() => getAllMemories());
   const [userPreferences, setUserPreferences] = useState<UserPreferences>(() => getStoredPreferences());
   const [colabInitialCode, setColabInitialCode] = useState('');
@@ -522,11 +525,18 @@ export default function App() {
         setIsAuthModalOpen(false);
         setIsProfileModalOpen(false);
         setIsBolexPlusModalOpen(false);
+        setIsCheckoutOpen(false);
+        setIsFounderAdminOpen(false);
+        setIsGiveawayModalOpen(false);
+        setIsShareModalOpen(false);
         setIsMapStudioOpen(false);
         setIsPeopleSearchOpen(false);
         setIsAnchorsModalOpen(false);
         setIsKnowledgeBaseModalOpen(false);
         setIsColabStudioOpen(false);
+        setIsVisualMathOpen(false);
+        setIsMemoryModalOpen(false);
+        setIsUpdateHistoryOpen(false);
         setIsSidebarOpen(false);
         return;
       }
@@ -596,9 +606,12 @@ export default function App() {
           if (isFounder) {
             setIsFounderAdminOpen((prev) => !prev);
           }
-        } else if (key === 'l') {
+        } else if (key === 'h') {
           e.preventDefault();
           setIsShareModalOpen((prev) => !prev);
+        } else if (key === 'y') {
+          e.preventDefault();
+          setIsUpdateHistoryOpen((prev) => !prev);
         } else if (key === 'k') {
           e.preventDefault();
           setIsKnowledgeBaseModalOpen((prev) => !prev);
@@ -619,7 +632,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [toggleTheme, globalCognitiveTrace, globalQuantumReasoning]);
+  }, [toggleTheme, globalCognitiveTrace, globalQuantumReasoning, isFounder]);
 
   const activeSession =
     sessions.find((s) => s.id === activeSessionId && !s.isDeleted) ||
@@ -1573,7 +1586,10 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
         onExportAllSessions={handleExportAllSessions}
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
-        onOpenSettings={() => setIsSettingsModalOpen(true)}
+        onOpenSettings={() => {
+          setSettingsInitialTab('appearance');
+          setIsSettingsModalOpen(true);
+        }}
         onOpenExtension={() => setIsExtensionModalOpen(true)}
         onOpenMap={() => setIsMapStudioOpen(true)}
         onOpenPeopleSearch={() => setIsPeopleSearchOpen(true)}
@@ -1590,6 +1606,7 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
         onOpenShare={() => setIsShareModalOpen(true)}
         onOpenGiveaways={() => setIsGiveawayModalOpen(true)}
         onOpenVisualMath={() => setIsVisualMathOpen(true)}
+        onOpenUpdateHistory={() => setIsUpdateHistoryOpen(true)}
         folders={folders}
         onCreateFolder={handleCreateFolder}
         onRenameFolder={handleRenameFolder}
@@ -1621,7 +1638,14 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
           currentRole={currentRole}
           isSidebarOpen={isSidebarOpen}
           onOpenRoles={() => setIsRoleModalOpen(true)}
-          onOpenSettings={() => setIsSettingsModalOpen(true)}
+          onOpenSettings={() => {
+            setSettingsInitialTab('appearance');
+            setIsSettingsModalOpen(true);
+          }}
+          onOpenFontSettings={() => {
+            setSettingsInitialTab('fonts');
+            setIsSettingsModalOpen(true);
+          }}
           onOpenExtension={() => setIsExtensionModalOpen(true)}
           onOpenBolexPlus={() => setIsBolexPlusModalOpen(true)}
           onOpenMap={() => setIsMapStudioOpen(true)}
@@ -1673,6 +1697,7 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
           sessionTokens={activeSessionTokens}
           selectedModelVersion={activeSession.modelVersion || defaultModelVersion}
           onSelectModelVersion={handleSelectModelVersion}
+          onOpenUpdateHistory={() => setIsUpdateHistoryOpen(true)}
         />
 
         {/* Light Mode "Not Recommended" Warning Banner */}
@@ -1715,7 +1740,10 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
                 }
                 handleSendMessage(prompt);
               }}
-              onOpenSettings={() => setIsSettingsModalOpen(true)}
+              onOpenSettings={() => {
+                setSettingsInitialTab('appearance');
+                setIsSettingsModalOpen(true);
+              }}
               isBackendConnected={isBackendConnected}
             />
           ) : (
@@ -1816,6 +1844,7 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
       <SettingsModal
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
+        initialTab={settingsInitialTab}
         temperature={activeSession.temperature}
         onSaveTemperature={(temp) =>
           updateActiveSession((s) => ({ ...s, temperature: temp }))
@@ -1837,6 +1866,7 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
         onTogglePerformanceMonitor={togglePerformanceMonitor}
         isAutoScrollLocked={isAutoScrollLocked}
         onToggleAutoScroll={handleToggleAutoScroll}
+        onOpenUpdateHistory={() => setIsUpdateHistoryOpen(true)}
       />
 
       {/* Browser Extension Modal */}
@@ -1981,6 +2011,14 @@ Analyze the problem through multiple parallel hypotheses or approaches before re
         isOpen={isMemoryModalOpen}
         onClose={() => setIsMemoryModalOpen(false)}
       />
+
+      {/* Update History & Interactive Release Chart Modal */}
+      <FeatureErrorBoundary featureName="Update History & Release Chart">
+        <UpdateHistoryModal
+          isOpen={isUpdateHistoryOpen}
+          onClose={() => setIsUpdateHistoryOpen(false)}
+        />
+      </FeatureErrorBoundary>
 
       {showPerformanceMonitor && <PerformanceMonitor metrics={{ apiLatencyMs: latestApiLatency, memoryUsageMb: null }} />}
     </div>

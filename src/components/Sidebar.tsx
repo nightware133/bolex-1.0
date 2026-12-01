@@ -39,7 +39,8 @@ import {
   Trophy,
   PanelLeft,
   PanelLeftClose,
-  Calculator
+  Calculator,
+  History
 } from 'lucide-react';
 import { ChatSession, ChatFolder } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -81,6 +82,7 @@ interface SidebarProps {
   onOpenShare?: () => void;
   onOpenGiveaways?: () => void;
   onOpenVisualMath?: () => void;
+  onOpenUpdateHistory?: () => void;
 
   // Folder Organization
   folders: ChatFolder[];
@@ -121,6 +123,7 @@ export function Sidebar({
   onOpenShare,
   onOpenGiveaways,
   onOpenVisualMath,
+  onOpenUpdateHistory,
   folders,
   onCreateFolder,
   onRenameFolder,
@@ -1167,8 +1170,21 @@ export function Sidebar({
                   <span className="text-xs font-semibold text-neutral-200 group-hover:text-white">
                     Tools &amp; Workspaces
                   </span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-neutral-800 text-amber-300 font-mono">
-                    {isFounder ? '8' : '7'}
+                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-neutral-800 text-amber-300 font-mono">
+                    {
+                      [
+                        onOpenMap,
+                        onOpenPeopleSearch,
+                        onOpenAnchors,
+                        onOpenVisualMath,
+                        true,
+                        onOpenShare,
+                        onOpenGiveaways,
+                        onOpenUpdateHistory,
+                        onOpenBolexPlus,
+                        isFounder && onOpenFounder,
+                      ].filter(Boolean).length
+                    }
                   </span>
                 </div>
                 {viewMode === 'both' && (
@@ -1309,6 +1325,25 @@ export function Sidebar({
                         <span className="truncate text-neutral-200 group-hover:text-white font-medium">Giveaways</span>
                       </div>
                       <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-300 font-mono shrink-0">Win VIP</span>
+                    </button>
+                  )}
+
+                  {/* Update History & Release Chart */}
+                  {onOpenUpdateHistory && (
+                    <button
+                      id="sidebar-update-history-btn"
+                      type="button"
+                      onClick={() => {
+                        onOpenUpdateHistory();
+                        onClose();
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-900/70 hover:bg-neutral-850 text-left transition-colors flex items-center justify-between group cursor-pointer text-xs"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <History className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <span className="truncate text-neutral-200 group-hover:text-white font-medium">Update History &amp; Chart</span>
+                      </div>
+                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 font-mono shrink-0">Log</span>
                     </button>
                   )}
 

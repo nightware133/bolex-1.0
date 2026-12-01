@@ -234,6 +234,61 @@
         }
       },
       "required": ["messageId", "rating", "createdAt"]
+    },
+    "appUpdate": {
+      "title": "App Update History Entry",
+      "description": "Logged application update or release note tracked in Update History and Growth Chart.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique update identifier.",
+          "maxLength": 128
+        },
+        "version": {
+          "type": "string",
+          "description": "Semantic version label such as v4.3.0.",
+          "maxLength": 32
+        },
+        "title": {
+          "type": "string",
+          "description": "Short release title.",
+          "maxLength": 140
+        },
+        "summary": {
+          "type": "string",
+          "description": "Concise description of what changed in this update.",
+          "maxLength": 600
+        },
+        "category": {
+          "type": "string",
+          "enum": ["core", "ai", "feature", "improvement", "bugfix", "ui", "security"],
+          "description": "Primary release category."
+        },
+        "date": {
+          "type": "string",
+          "description": "YYYY-MM-DD release date.",
+          "maxLength": 20
+        },
+        "featuresAdded": {
+          "type": "number",
+          "description": "Count of new features introduced."
+        },
+        "improvementsAdded": {
+          "type": "number",
+          "description": "Count of improvements shipped."
+        },
+        "bugsFixed": {
+          "type": "number",
+          "description": "Count of bugs resolved."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO timestamp when the update was recorded."
+        }
+      },
+      "required": ["id", "version", "title", "summary", "category", "date", "createdAt"]
     }
   },
   "firestore": {
@@ -256,6 +311,10 @@
     "/users/{userId}/feedback/{feedbackId}": {
       "schema": "userFeedback",
       "description": "Stores explicit user response feedback to continuously train the assistant. Only accessible by owner."
+    },
+    "/users/{userId}/updates/{updateId}": {
+      "schema": "appUpdate",
+      "description": "Stores custom application update history entries logged by the authenticated user for the release timeline and chart."
     }
   }
 }

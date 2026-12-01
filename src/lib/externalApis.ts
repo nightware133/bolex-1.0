@@ -159,6 +159,35 @@ export function formatRelativeTime(dateString: string): string {
   }
 }
 
+function createTimeoutSignal(ms = 8000): AbortSignal | undefined {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    return AbortSignal.timeout(ms);
+  }
+  return undefined;
+}
+
+function decodeHtmlEntities(input: string): string {
+  if (!input) return '';
+  return input
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;|&apos;/gi, "'")
+    .replace(/&#8217;|&#x2019;/gi, '’')
+    .replace(/&#8216;|&#x2018;/gi, '‘')
+    .replace(/&#8220;|&#x201c;/gi, '“')
+    .replace(/&#8221;|&#x201d;/gi, '”')
+    .replace(/&#(\d+);/g, (_, code) => {
+      const num = parseInt(code, 10);
+      return Number.isNaN(num) ? _ : String.fromCharCode(num);
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const num = parseInt(hex, 16);
+      return Number.isNaN(num) ? _ : String.fromCharCode(num);
+    });
+}
+
 /**
  * Fetch real-time weather from Open-Meteo for any city in the world
  */
@@ -171,6 +200,7 @@ export async function fetchLiveWeather(cityQuery: string): Promise<WeatherReport
     const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cleanCity)}&count=1&language=en&format=json`;
     const geoRes = await fetch(geoUrl, {
       headers: { 'User-Agent': 'Bolex-AI-Assistant/2.0' },
+      signal: createTimeoutSignal(8000),
     });
     if (!geoRes.ok) return null;
     const geoData = await geoRes.json();
@@ -185,6 +215,7 @@ export async function fetchLiveWeather(cityQuery: string): Promise<WeatherReport
     const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=${encodeURIComponent(timezone || 'auto')}`;
     const weatherRes = await fetch(weatherUrl, {
       headers: { 'User-Agent': 'Bolex-AI-Assistant/2.0' },
+      signal: createTimeoutSignal(8000),
     });
     if (!weatherRes.ok) return null;
     const data = await weatherRes.json();
@@ -279,12 +310,14 @@ function parseRssFeed(xmlText: string, category: 'technology' | 'world' | 'busin
     const sourceMatch = itemContent.match(/<source[^>]*>([\s\S]*?)<\/source>/);
 
     let rawTitle = titleMatch ? titleMatch[1] : '';
-    // Clean CDATA
-    rawTitle = rawTitle.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim();
+    // Clean CDATA & HTML entities
+    rawTitle = decodeHtmlEntities(rawTitle.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim());
     if (!rawTitle) continue;
 
     // Google News titles end with " - Source Name"
-    let sourceName = sourceMatch ? sourceMatch[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim() : '';
+    let sourceName = sourceMatch
+      ? decodeHtmlEntities(sourceMatch[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim())
+      : '';
     if (!sourceName && rawTitle.includes(' - ')) {
       const parts = rawTitle.split(' - ');
       sourceName = parts[parts.length - 1];
@@ -292,12 +325,12 @@ function parseRssFeed(xmlText: string, category: 'technology' | 'world' | 'busin
     }
     if (!sourceName) sourceName = 'Google News';
 
-    let link = linkMatch ? linkMatch[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim() : '';
+    const link = linkMatch ? linkMatch[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim() : '';
     const pubDate = pubDateMatch ? pubDateMatch[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim() : new Date().toUTCString();
 
     let snippet = descMatch ? descMatch[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1') : '';
-    // Strip HTML tags from description
-    snippet = snippet.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
+    // Strip HTML tags from description and decode entities
+    snippet = decodeHtmlEntities(snippet.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim());
     if (snippet.length > 200) snippet = snippet.slice(0, 197) + '...';
 
     items.push({

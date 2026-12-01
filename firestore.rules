@@ -75,6 +75,29 @@ service cloud.firestore {
         data.updatedAt.size() <= 40;
     }
 
+    function isValidAppUpdate(data, updateId) {
+      return data.id is string &&
+        data.id == updateId &&
+        data.id.size() <= 128 &&
+        data.version is string &&
+        data.version.size() >= 1 &&
+        data.version.size() <= 32 &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 140 &&
+        data.summary is string &&
+        data.summary.size() <= 600 &&
+        data.category is string &&
+        (data.category == 'core' || data.category == 'ai' || data.category == 'feature' || data.category == 'improvement' || data.category == 'bugfix' || data.category == 'ui' || data.category == 'security') &&
+        data.date is string &&
+        data.date.size() <= 20 &&
+        (!('featuresAdded' in data) || (data.featuresAdded is number && data.featuresAdded >= 0 && data.featuresAdded <= 100)) &&
+        (!('improvementsAdded' in data) || (data.improvementsAdded is number && data.improvementsAdded >= 0 && data.improvementsAdded <= 100)) &&
+        (!('bugsFixed' in data) || (data.bugsFixed is number && data.bugsFixed >= 0 && data.bugsFixed <= 100)) &&
+        data.createdAt is string &&
+        data.createdAt.size() <= 40;
+    }
+
     // Match block for users collection
     match /users/{userId} {
       allow get: if isOwner(userId);
@@ -108,6 +131,23 @@ service cloud.firestore {
       // Subcollection for user explicit response feedback
       match /feedback/{feedbackId} {
         allow read, write: if isOwner(userId) && isValidId(feedbackId);
+      }
+
+      // Subcollection for custom user-logged update history entries
+      match /updates/{updateId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(updateId) &&
+          incoming().keys().hasAll(['id', 'version', 'title', 'summary', 'category', 'date', 'createdAt']) &&
+          incoming().keys().hasOnly(['id', 'version', 'title', 'summary', 'category', 'date', 'featuresAdded', 'improvementsAdded', 'bugsFixed', 'highlights', 'createdAt']) &&
+          isValidAppUpdate(incoming(), updateId) &&
+          (!('highlights' in incoming()) || (incoming().highlights is list && incoming().highlights.size() <= 20));
+        allow update: if isOwner(userId) &&
+          isValidId(updateId) &&
+          isValidAppUpdate(incoming(), updateId) &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt;
+        allow delete: if isOwner(userId) && isValidId(updateId);
       }
     }
 

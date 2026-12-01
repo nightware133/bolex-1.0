@@ -219,7 +219,7 @@ export const MessageItem = memo(function MessageItem({
         }}
       >
         <div className="max-w-3xl w-full flex justify-end">
-          <div className="group relative max-w-[85%] sm:max-w-[75%] rounded-3xl bg-neutral-800 text-neutral-100 px-5 py-3 shadow-xs">
+          <div className="group relative max-w-[85%] sm:max-w-[75%] rounded-3xl chat-bubble-right border border-black/10 px-5 py-3 shadow-xs">
             {/* User Attached Image with Vision AI Badge & Lightbox Zoom */}
             {/* User Attached Images (Supports up to 6 pictures with Responsive Grid & Lightbox) */}
             {messageImages.length > 0 && (
@@ -272,13 +272,13 @@ export const MessageItem = memo(function MessageItem({
                   </div>
                 )}
 
-                <div className="flex items-center gap-2 text-[10.5px] text-neutral-400 flex-wrap">
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-300 font-medium">
+                <div className="flex items-center gap-2 text-[10.5px] opacity-85 flex-wrap">
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-md bg-neutral-900/90 border border-neutral-800 text-amber-300 font-medium">
                     <Sparkles className="w-2.5 h-2.5 text-amber-400" />
                     <span>Multimodal Vision Input {messageImages.length > 1 ? `(${messageImages.length} pictures)` : ''}</span>
                   </span>
                   {messageImages.length === 1 && messageImages[0].name && (
-                    <span className="truncate max-w-[180px] text-neutral-400" title={messageImages[0].name}>
+                    <span className="truncate max-w-[180px] opacity-85" title={messageImages[0].name}>
                       {messageImages[0].name}
                     </span>
                   )}
@@ -361,7 +361,7 @@ export const MessageItem = memo(function MessageItem({
               </div>
             )}
 
-            <p className="text-sm sm:text-base leading-relaxed whitespace-pre-wrap select-text">
+            <p className="chat-bubble-typography leading-relaxed whitespace-pre-wrap select-text">
               {message.content}
             </p>
 
@@ -507,28 +507,29 @@ export const MessageItem = memo(function MessageItem({
 
           {/* Text Content */}
           {message.content ? (
-            <div className="text-neutral-100 leading-relaxed select-text">
-              {(() => {
-                const { hasTrace, traceContent, finalContent, isStreamingTrace } = extractCognitiveTrace(message.content);
-                const displayContent = finalContent || (!message.isStreaming && traceContent ? traceContent : !hasTrace ? message.content : '');
-                return (
-                  <div className="space-y-3">
-                    {hasTrace && (
+            (() => {
+              const { hasTrace, traceContent, finalContent, isStreamingTrace } = extractCognitiveTrace(message.content);
+              const displayContent = finalContent || (!message.isStreaming && traceContent ? traceContent : !hasTrace ? message.content : '');
+              const bubbleContent = displayContent || (!message.isStreaming ? message.content : '');
+              return (
+                <div className="space-y-3">
+                  {hasTrace && (
+                    <div className="text-xs text-neutral-200">
                       <CognitiveTrace
                         traceContent={traceContent}
                         isStreaming={message.isStreaming && isStreamingTrace}
                         defaultExpanded={true}
                       />
-                    )}
-                    {displayContent ? (
-                      <MarkdownRenderer content={displayContent} />
-                    ) : !message.isStreaming ? (
-                      <MarkdownRenderer content={message.content} />
-                    ) : null}
-                  </div>
-                );
-              })()}
-            </div>
+                    </div>
+                  )}
+                  {bubbleContent && (
+                    <div className="chat-bubble-left rounded-2xl px-4 py-3 shadow-xs border border-white/5 transition-colors leading-relaxed select-text">
+                      <MarkdownRenderer content={bubbleContent} />
+                    </div>
+                  )}
+                </div>
+              );
+            })()
           ) : message.isStreaming ? (
             <div className="flex items-center gap-2 py-1 text-sm text-neutral-400">
               <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
@@ -567,9 +568,14 @@ export const MessageItem = memo(function MessageItem({
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {message.grounding?.groundingChunks?.map((chunk, idx) => {
-                  if (!chunk.web) return null;
+                  if (!chunk.web?.uri) return null;
                   const title = chunk.web.title || chunk.web.uri;
-                  const domain = new URL(chunk.web.uri).hostname.replace('www.', '');
+                  let domain = 'source';
+                  try {
+                    domain = new URL(chunk.web.uri).hostname.replace(/^www\./, '');
+                  } catch {
+                    domain = chunk.web.uri.slice(0, 28);
+                  }
                   return (
                     <a
                       key={idx}
